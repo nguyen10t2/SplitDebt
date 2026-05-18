@@ -34,20 +34,20 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-splitdebt}
       REDIS_URL: redis://cache:6379
-      JWT_SECRET: ${JWT_SECRET:-your_super_secret_jwt_key_change_me}
+      JWT_SECRET: nfcujuciwhei8h98ry8349fyewuihfiuewgf78y2839fhuefyewckwubchihf8c7egdcuiwehdio23hjd8932y7f8gedguhd2389gf78gfcuiwehdo238yhf9348ygf34huwifbwiofh9438gf34gbu3hfoi3hfj4389gfh8uihf
       JWT_ISSUER: SplitDebt
       JWT_AUDIENCE: SplitDebt
       ACCESSTOKEN_EX: 15m
       REFRESHTOKEN_EX: 7d
-      FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
-    ports:
-      - "3000:3000"
+      FRONTEND_URL: ${FRONTEND_URL:-https://f5.soict.io}
+    # Loại bỏ ports: - "3000:3000" để bên ngoài không truy cập trực tiếp được
 
   frontend:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
+        # Bây giờ frontend gọi chính nó qua đường dẫn /api
+        VITE_API_URL: https://f5.soict.io/api
     container_name: splitdebt-frontend
     restart: always
     depends_on:
