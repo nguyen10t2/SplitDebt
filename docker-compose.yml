@@ -1,0 +1,60 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: splitdebt-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-splitdebt}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/drizzle/0000_lyrical_black_tom.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+
+  cache:
+    image: redis:7-alpine
+    container_name: splitdebt-cache
+    restart: always
+    volumes:
+      - redis_data:/data
+    command: redis-server --save 60 1 --loglevel warning
+    ports:
+      - "6379:6379"
+
+  backend:
+    build: ./backend
+    container_name: splitdebt-backend
+    restart: always
+    depends_on:
+      - db
+      - cache
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-splitdebt}
+      REDIS_URL: redis://cache:6379
+      JWT_SECRET: ${JWT_SECRET:-your_super_secret_jwt_key_change_me}
+      JWT_ISSUER: SplitDebt
+      JWT_AUDIENCE: SplitDebt
+      ACCESSTOKEN_EX: 15m
+      REFRESHTOKEN_EX: 7d
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+    ports:
+      - "3000:3000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
+    container_name: splitdebt-frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  postgres_data:
+  redis_data:

@@ -1,0 +1,6 @@
+# oxfmt configuration
+max_width = 100
+indent_style = "space"
+indent_size = 2
+use_semicolons = true
+quote_style = "double"
