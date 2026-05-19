@@ -9,6 +9,7 @@ import { v7 as randomUUIDv7 } from "uuid";
 import type { CacheStore } from "../../utils/cache";
 import { CACHE_EXPIRATION, REFRESH_TOKEN_EXPIRATION } from "../enum";
 import { logger } from "../../utils/log";
+import { sendOTP } from "../../utils/email";
 
 type UserResponse = UserResponseDto.UserResponse;
 
@@ -18,14 +19,38 @@ export class UserService {
     private readonly cache: CacheStore,
   ) {}
 
+  async requestOtp(email: string): Promise<void> {
+    const existingUser = await this.userRepo.findByEmail(email);
+    if (existingUser) {
+      throw AppError.BadRequest("Email đã được sử dụng");
+    }
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const key = `otp:${email.toLowerCase()}`;
+    await Promise.all([
+      this.cache.set(key, otp, 300), // 5 minutes expiration
+      sendOTP(email, otp),
+    ]);
+  }
+
   async signUp(data: UserRequestDto.SignUpRequest): Promise<UserResponse> {
-    const user = await this.userRepo.create({
-      email: data.email.toLowerCase(),
-      fullName: data.fullName,
-      passwordHash: await hash(data.password),
-      phone: null,
-      preferredCurrency: "VND",
-    });
+    const key = `otp:${data.email.toLowerCase()}`;
+    const cachedOtp = await this.cache.get<string>(key);
+
+    if (!cachedOtp || cachedOtp !== data.otp) {
+      throw AppError.BadRequest("Mã xác thực không chính xác hoặc đã hết hạn");
+    }
+
+    const [user] = await Promise.all([
+      this.userRepo.create({
+        email: data.email.toLowerCase(),
+        fullName: data.fullName,
+        passwordHash: await hash(data.password),
+        phone: null,
+        preferredCurrency: "VND",
+      }),
+      this.cache.delete(key),
+    ]);
     logger.info({ email: user.email, userId: user.id }, "User signed up");
     return UserMapper.toResponse(user);
   }
@@ -49,16 +74,19 @@ export class UserService {
       );
       throw AppError.Unauthorized("Email hoặc mật khẩu không chính xác");
     }
-    const accessToken = await JWT.genAccessToken({
-      sub: user.id,
-      type: "access",
-    });
+
     const jti = randomUUIDv7();
-    const refreshToken = await JWT.genRefreshToken({
-      jti,
-      sub: user.id,
-      type: "refresh",
-    });
+    const [accessToken, refreshToken] = await Promise.all([
+      JWT.genAccessToken({
+        sub: user.id,
+        type: "access",
+      }),
+      JWT.genRefreshToken({
+        jti,
+        sub: user.id,
+        type: "refresh",
+      }),
+    ]);
 
     const key = `refreshToken:${jti}`;
     await this.cache.set(key, user.id, REFRESH_TOKEN_EXPIRATION);
@@ -71,10 +99,7 @@ export class UserService {
       return;
     }
     const payload = await JWT.verifyRefreshToken(refreshToken);
-    if (payload.type !== "refresh") {
-      return;
-    }
-    if (!payload.jti) {
+    if (payload.type !== "refresh" || !payload.jti) {
       return;
     }
     const refreshKey = `refreshToken:${payload.jti}`;
@@ -93,29 +118,30 @@ export class UserService {
       throw invalid;
     }
     const payload = await JWT.verifyRefreshToken(oldRefreshToken);
-    if (payload.type !== "refresh") {
-      throw invalid;
-    }
-    if (!payload.jti) {
+    if (payload.type !== "refresh" || !payload.jti) {
       throw invalid;
     }
     const key = `refreshToken:${payload.jti}`;
     if (!(await this.cache.get(key))) {
       throw invalid;
     }
-    await this.cache.delete(key);
 
     const newJti = randomUUIDv7();
     const newKey = `refreshToken:${newJti}`;
-    const newAccessToken = await JWT.genAccessToken({
-      sub: payload.sub,
-      type: "access",
-    });
-    const newRefreshToken = await JWT.genRefreshToken({
-      jti: newJti,
-      sub: payload.sub,
-      type: "refresh",
-    });
+
+    const [newAccessToken, newRefreshToken] = await Promise.all([
+      JWT.genAccessToken({
+        sub: payload.sub,
+        type: "access",
+      }),
+      JWT.genRefreshToken({
+        jti: newJti,
+        sub: payload.sub,
+        type: "refresh",
+      }),
+      this.cache.delete(key),
+    ]);
+
     await this.cache.set(newKey, payload.sub, REFRESH_TOKEN_EXPIRATION);
     return { accessToken: newAccessToken, refreshToken: newRefreshToken };
   }

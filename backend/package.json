@@ -22,11 +22,13 @@
     "ioredis": "^5.10.1",
     "jose": "^6.2.3",
     "logixlysia": "^6.3.2",
+    "nodemailer": "^8.0.7",
     "pg": "^8.20.0",
     "postgres": "^3.4.9",
     "uuid": "^14.0.0"
   },
   "devDependencies": {
+    "@types/nodemailer": "^8.0.0",
     "bun-types": "latest",
     "oxfmt": "^0.50.0",
     "oxlint": "^1.65.0",

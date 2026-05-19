@@ -26,6 +26,12 @@ export const groupService = new GroupService(
   settlementRepository,
 );
 
-export const expenseService = new ExpenseService(expenseRepository, groupRepository);
+export const expenseService = new ExpenseService(
+  expenseRepository,
+  groupRepository,
+);
 
-export const settlementService = new SettlementService(settlementRepository, groupRepository);
+export const settlementService = new SettlementService(
+  settlementRepository,
+  groupRepository,
+);

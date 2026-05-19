@@ -4,11 +4,27 @@ export interface UserResponse {
   id: string;
   fullName: string;
   email: string;
-  phone?: string;
+  phone?: string | null;
   preferredCurrency: CurrencyCode;
   isActive: boolean;
-  createdAt: string; // JSON dates are strings
+  createdAt: string;
   updatedAt: string;
+}
+
+export interface SignUpRequest {
+  email: string;
+  fullName: string;
+  password: string;
+  otp: string;
+}
+
+export interface SignInRequest {
+  email: string;
+  password: string;
+}
+
+export interface RequestOtpRequest {
+  email: string;
 }
 
 export interface SignInResponse {

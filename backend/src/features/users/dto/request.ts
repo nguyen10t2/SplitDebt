@@ -7,10 +7,15 @@ export namespace UserRequestDto {
     id: t.String({ format: "uuid" }),
   });
 
+  export const RequestOtpModel = t.Object({
+    email: t.String({ format: "email" }),
+  });
+
   export const SignUpModel = t.Object({
     email: t.String({ format: "email" }),
     fullName: t.String({ minLength: 1 }),
     password: t.String({ minLength: 6 }),
+    otp: t.String({ minLength: 6, maxLength: 6 }),
   });
 
   export const SignInModel = t.Object({
@@ -23,7 +28,9 @@ export namespace UserRequestDto {
     fullName: t.String({ minLength: 1 }),
     password: t.String({ minLength: 6 }),
     phone: t.Optional(t.String()),
-    preferredCurrency: t.Optional(t.Enum(enumRecord(currencyCode.enumValues), { default: "VND" })),
+    preferredCurrency: t.Optional(
+      t.Enum(enumRecord(currencyCode.enumValues), { default: "VND" }),
+    ),
   });
 
   export const UpdateUserModel = t.Partial(

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, onMounted, computed } from "vue";
 import { ApiClient } from "@/api/client";
 import { useRouter } from "vue-router";
 import type { GroupResponse } from "@/dto/group";
@@ -12,6 +12,10 @@ const showJoinModal = ref(false);
 const inviteCode = ref("");
 const joining = ref(false);
 const joinError = ref("");
+
+const netBalance = computed(() => {
+  return groups.value.reduce((total, group) => total + (group.userBalance || 0), 0);
+});
 
 const fetchGroups = async () => {
   try {
@@ -64,6 +68,54 @@ const handleJoinGroup = async () => {
         <button class="btn btn-primary px-6" @click="handleCreateGroup">
           <span class="text-lg">+</span> Tạo nhóm mới
         </button>
+      </div>
+    </div>
+
+    <!-- Summary Section -->
+    <div v-if="!loading && groups.length > 0" class="mb-10">
+      <div
+        v-if="netBalance > 0"
+        class="p-6 bg-emerald-50 border border-emerald-100 rounded-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+      >
+        <div>
+          <p class="text-sm font-bold text-emerald-700 uppercase tracking-wider mb-1">
+            Tổng số tiền bạn được nhận
+          </p>
+          <div class="text-3xl font-black text-emerald-600">
+            +{{ netBalance.toLocaleString() }}
+            <span class="text-sm font-normal ml-1">VND</span>
+          </div>
+        </div>
+        <div class="text-4xl opacity-20 hidden sm:block text-emerald-600">💰</div>
+      </div>
+
+      <div
+        v-else-if="netBalance < 0"
+        class="p-6 bg-rose-50 border border-rose-100 rounded-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+      >
+        <div>
+          <p class="text-sm font-bold text-rose-700 uppercase tracking-wider mb-1">
+            Tổng số tiền bạn đang nợ
+          </p>
+          <div class="text-3xl font-black text-rose-600">
+            {{ netBalance.toLocaleString() }}
+            <span class="text-sm font-normal ml-1">VND</span>
+          </div>
+        </div>
+        <div class="text-4xl opacity-20 hidden sm:block text-rose-600">💸</div>
+      </div>
+
+      <div
+        v-else
+        class="p-6 bg-slate-50 border border-slate-100 rounded-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+      >
+        <div>
+          <p class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-1">
+            Trạng thái tài chính
+          </p>
+          <div class="text-2xl font-bold text-slate-400">Tất cả đã được quyết toán</div>
+        </div>
+        <div class="text-4xl opacity-20 hidden sm:block">🎉</div>
       </div>
     </div>
 
@@ -163,7 +215,3 @@ const handleJoinGroup = async () => {
     </div>
   </div>
 </template>
-
-<style scoped>
-/* Scoped styles removed */
-</style>

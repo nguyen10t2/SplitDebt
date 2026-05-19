@@ -4,6 +4,7 @@ import { UserRequestDto } from "./dto/request";
 import { ok } from "../../types/error";
 import { REFRESH_TOKEN_EXPIRATION } from "../enum";
 import { auth } from "../../middlewares/authentication";
+import { ratelimit } from "../../middlewares/ratelimit";
 
 export const userHandle = new Elysia({
   name: "userHandle",
@@ -11,6 +12,21 @@ export const userHandle = new Elysia({
   tags: ["users"],
 })
   .decorate("userService", userService)
+  .use(ratelimit)
+  .post(
+    "/request-otp",
+    async ({ body, userService, status }) => {
+      await userService.requestOtp(body.email);
+      return status(200, ok("OTP sent successfully", null));
+    },
+    {
+      body: UserRequestDto.RequestOtpModel,
+      rateLimit: {
+        max: 5,
+        duration: 60000,
+      },
+    },
+  )
   .post(
     "/signup",
     async ({ body, userService, status }) => {

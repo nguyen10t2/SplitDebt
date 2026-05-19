@@ -6,13 +6,16 @@ import { settlementHandle } from "./features/settlements/handle";
 import { errorHandle } from "./types/error";
 import openapi from "@elysiajs/openapi";
 import cors from "@elysiajs/cors";
+import { security } from "./middlewares/security";
 import { corsConfig } from "./configs/cors";
 import { defaultLogger, logger } from "./utils/log";
+import { get_env } from "./helpers";
 
 const app = new Elysia()
   .use(defaultLogger)
   .use(openapi())
   .use(cors(corsConfig))
+  .use(security)
   .use(errorHandle)
   .use(userHandle)
   .use(groupHandle)
@@ -24,10 +27,8 @@ const app = new Elysia()
   }));
 
 if (import.meta.main) {
-  app.listen(3000, () => {
-    logger.info(
-      { port: 3000, url: "http://localhost:3000" },
-      "Server is running",
-    );
+  const port = parseInt(get_env("PORT", "3000"));
+  app.listen(port, () => {
+    logger.info({ port, url: `http://localhost:${port}` }, "Server is running");
   });
 }

@@ -223,9 +223,11 @@ const handleSubmit = async () => {
 
     const payload: CreateExpenseRequest = {
       ...form.value,
-      expenseDate: new Date(form.value.expenseDate).toISOString(),
+      expenseDate: form.value.expenseDate
+        ? new Date(form.value.expenseDate).toISOString()
+        : undefined,
       shares: finalShares,
-    };
+    } as CreateExpenseRequest;
     await ApiClient.post("/expenses", payload);
     router.push(`/groups/${groupId}`);
   } catch (e: unknown) {

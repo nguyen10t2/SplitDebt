@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { ApiClient } from "@/api/client";
-import type { UserResponse, SignInResponse } from "@/dto/user";
+import type { UserResponse, SignInResponse, SignUpRequest, RequestOtpRequest } from "@/dto/user";
 
 export const useAuthStore = defineStore("auth", () => {
   const user = ref<UserResponse | null>(null);
@@ -14,7 +14,11 @@ export const useAuthStore = defineStore("auth", () => {
     await fetchProfile();
   }
 
-  async function signup(userData: unknown) {
+  async function requestOtp(email: string) {
+    await ApiClient.post<void>("/users/request-otp", { email } as RequestOtpRequest);
+  }
+
+  async function signup(userData: SignUpRequest) {
     await ApiClient.post<void>("/users/signup", userData);
   }
 
@@ -52,5 +56,15 @@ export const useAuthStore = defineStore("auth", () => {
     }
   }
 
-  return { user, isAuthenticated, isInitialized, login, signup, fetchProfile, initialize, logout };
+  return {
+    user,
+    isAuthenticated,
+    isInitialized,
+    login,
+    requestOtp,
+    signup,
+    fetchProfile,
+    initialize,
+    logout,
+  };
 });

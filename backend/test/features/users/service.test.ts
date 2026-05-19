@@ -12,6 +12,10 @@ mock.module("../../../src/utils/hash", () => ({
   ),
 }));
 
+mock.module("../../../src/utils/email", () => ({
+  sendOTP: mock(() => Promise.resolve()),
+}));
+
 mock.module("../../../src/utils/jwt", () => ({
   default: {
     genAccessToken: mock(() => Promise.resolve("access_token")),
@@ -46,8 +50,38 @@ describe("UserService - High Coverage", () => {
     userService = new UserService(mockUserRepo, mockCache);
   });
 
+  describe("requestOtp", () => {
+    test("should throw if email already exists", async () => {
+      mockUserRepo.findByEmail.mockResolvedValue({ id: "u1" });
+      expect(userService.requestOtp("exist@b.com")).rejects.toThrow(
+        "Email đã được sử dụng",
+      );
+    });
+
+    test("should set cache and send email if email is new", async () => {
+      mockUserRepo.findByEmail.mockResolvedValue(null);
+      await userService.requestOtp("new@b.com");
+      expect(mockCache.set).toHaveBeenCalled();
+      const sendOTP = require("../../../src/utils/email").sendOTP;
+      expect(sendOTP).toHaveBeenCalled();
+    });
+  });
+
   describe("signUp", () => {
-    test("should hash password and create user", async () => {
+    test("should throw if OTP is invalid or expired", async () => {
+      mockCache.get.mockResolvedValue(null);
+      expect(
+        userService.signUp({
+          email: "a@b.com",
+          fullName: "Test User",
+          password: "password",
+          otp: "123456",
+        }),
+      ).rejects.toThrow("Mã xác thực không chính xác hoặc đã hết hạn");
+    });
+
+    test("should hash password, create user, and delete OTP cache", async () => {
+      mockCache.get.mockResolvedValue("123456");
       mockUserRepo.create.mockResolvedValue({
         createdAt: new Date(),
         email: "a@b.com",
@@ -61,10 +95,13 @@ describe("UserService - High Coverage", () => {
       });
       const res = await userService.signUp({
         email: "a@b.com",
-        fullName: "Test",
+        fullName: "Test User",
         password: "password",
+        otp: "123456",
       });
+
       expect(res.id).toBe("u1");
+      expect(mockCache.delete).toHaveBeenCalledWith("otp:a@b.com");
     });
   });
 
