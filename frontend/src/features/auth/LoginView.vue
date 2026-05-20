@@ -52,7 +52,8 @@ const handleLogin = async () => {
 };
 
 const loginWithGoogle = () => {
-  window.location.href = `${import.meta.env.VITE_API_URL || "http://localhost:3000"}/api/users/auth/google`;
+  const apiBase = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
+  window.location.href = `${apiBase}/users/auth/google`;
 };
 </script>
 
