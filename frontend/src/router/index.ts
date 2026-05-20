@@ -6,6 +6,21 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      path: "/login",
+      name: "login",
+      component: () => import("@/features/auth/LoginView.vue"),
+    },
+    {
+      path: "/signup",
+      name: "signup",
+      component: () => import("@/features/auth/SignupView.vue"),
+    },
+    {
+      path: "/forgot-password",
+      name: "forgot-password",
+      component: () => import("@/features/auth/ForgotPasswordView.vue"),
+    },
+    {
       path: "/",
       component: BaseLayout,
       children: [
@@ -30,21 +45,6 @@ const router = createRouter({
           component: () => import("@/features/expenses/ExpenseCreateView.vue"),
         },
 
-        {
-          path: "login",
-          name: "login",
-          component: () => import("@/features/auth/LoginView.vue"),
-        },
-        {
-          path: "signup",
-          name: "signup",
-          component: () => import("@/features/auth/SignupView.vue"),
-        },
-        {
-          path: "forgot-password",
-          name: "forgot-password",
-          component: () => import("@/features/auth/ForgotPasswordView.vue"),
-        },
         {
           path: "settings",
           name: "settings",
