@@ -25,6 +25,8 @@
     "createAccountSubtitle": "Bắt đầu chia sẻ chi phí cùng đồng nghiệp",
     "sendOtp": "Đang gửi OTP...",
     "continue": "Tiếp tục",
+    "continueWithGoogle": "Tiếp tục với Google",
+    "orEmail": "Hoặc bằng Email",
     "verifyOtp": "Xác thực OTP",
     "otpSent": "Mã xác thực đã được gửi tới {email}",
     "otpLabel": "Mã OTP (6 chữ số)",

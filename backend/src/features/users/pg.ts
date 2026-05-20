@@ -27,6 +27,15 @@ export class DrizzleUsers implements UserRepository {
     return result;
   }
 
+  async findByGoogleId(googleId: string, pool?: DbType): Promise<UserEntity | undefined> {
+    const query = this.baseQuery(pool);
+    const [result] = await query
+      .select()
+      .from(users)
+      .where(and(eq(users.googleId, googleId), isNull(users.deletedAt)));
+    return result;
+  }
+
   async create(data: NewUserEntity, pool?: DbType): Promise<UserEntity> {
     const query = this.baseQuery(pool);
     try {

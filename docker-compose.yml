@@ -9,7 +9,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-splitdebt}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./backend/drizzle/0000_lyrical_black_tom.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./backend/drizzle:/docker-entrypoint-initdb.d
     ports:
       - "5432:5432"
 
@@ -40,6 +40,14 @@ services:
       ACCESSTOKEN_EX: 15m
       REFRESHTOKEN_EX: 7d
       FRONTEND_URL: ${FRONTEND_URL:-https://f5.soict.io}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-https://f5.soict.io/api/users/auth/google/callback}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      SMTP_FROM: ${SMTP_FROM}
     # Loại bỏ ports: - "3000:3000" để bên ngoài không truy cập trực tiếp được
 
   frontend:

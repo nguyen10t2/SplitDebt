@@ -93,6 +93,96 @@ export const userHandle = new Elysia({
     refreshCookie.remove();
     return ok("User signed out successfully");
   })
+  .get("/auth/google", async ({ cookie: { google_oauth_state, google_oauth_code_verifier }, set }) => {
+    const state = generateState();
+    const codeVerifier = generateCodeVerifier();
+    
+    // Create authorization url
+    const url = googleOAuth.createAuthorizationURL(state, codeVerifier, ["openid", "profile", "email"]);
+    
+    // Set cookies for validation in callback
+    const cookieOptions = {
+      path: "/",
+      httpOnly: true,
+      secure: Bun.env["NODE_ENV"] === "production",
+      maxAge: 60 * 10, // 10 minutes
+      sameSite: "lax" as const,
+    };
+    
+    google_oauth_state.set({ value: state, ...cookieOptions });
+    google_oauth_code_verifier.set({ value: codeVerifier, ...cookieOptions });
+    
+    set.redirect = url.href;
+  })
+  .get("/auth/google/callback", async ({ request, userService, cookie: { google_oauth_state, google_oauth_code_verifier, refreshCookie }, set }) => {
+    const url = new URL(request.url);
+    const code = url.searchParams.get("code");
+    const state = url.searchParams.get("state");
+    
+    const storedState = google_oauth_state.value;
+    const storedCodeVerifier = google_oauth_code_verifier.value;
+    
+    if (!code || !state || !storedState || !storedCodeVerifier || state !== storedState) {
+      logger.warn("Invalid Google OAuth callback parameters");
+      set.status = 400;
+      return "Invalid OAuth request";
+    }
+    
+    try {
+      const tokens = await googleOAuth.validateAuthorizationCode(code, storedCodeVerifier);
+      
+      const googleUserResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+        headers: {
+          Authorization: `Bearer ${tokens.accessToken()}`,
+        },
+      });
+      
+      if (!googleUserResponse.ok) {
+        throw new Error("Failed to fetch user info from Google");
+      }
+      
+      const googleUser = await googleUserResponse.json() as {
+        sub: string;
+        name: string;
+        given_name: string;
+        picture: string;
+        email: string;
+        email_verified: boolean;
+      };
+      
+      const { accessToken, refreshToken } = await userService.signInWithGoogle(
+        googleUser.sub,
+        googleUser.email,
+        googleUser.name,
+        googleUser.picture
+      );
+      
+      // Clean up OAuth cookies
+      google_oauth_state.remove();
+      google_oauth_code_verifier.remove();
+      
+      // Set refresh token cookie
+      refreshCookie.path = "/";
+      refreshCookie.httpOnly = true;
+      refreshCookie.secure = Bun.env["NODE_ENV"] === "production";
+      refreshCookie.sameSite = "strict";
+      refreshCookie.expires = new Date(Date.now() + REFRESH_TOKEN_EXPIRATION);
+      refreshCookie.value = refreshToken;
+      
+      // Redirect to frontend with access token in hash fragment or query (or let frontend fetch it)
+      // Best practice for SPA is usually redirecting back and letting frontend call a session endpoint,
+      // but since we need to pass the access token, we can pass it via a short-lived query param or hash.
+      // Another common way is redirecting to frontend which then exchanges an auth code, but we just did that.
+      // Let's pass it in the hash fragment.
+      const frontendUrl = Bun.env["FRONTEND_URL"] || "http://localhost:5173";
+      set.redirect = `${frontendUrl}/login?token=${accessToken}`;
+      
+    } catch (e: any) {
+      logger.error({ error: e.message }, "Google OAuth error");
+      set.status = 500;
+      return "Authentication failed";
+    }
+  })
   .use(auth)
   .get("/me", async ({ userService, user, status }) => {
     const userData = await userService.findById(user.sub);

@@ -11,6 +11,7 @@ describe("ExpenseService - High Coverage", () => {
   let expenseService: ExpenseService;
   let mockExpenseRepo: any;
   let mockGroupRepo: any;
+  let mockCache: any;
 
   beforeEach(() => {
     mockExpenseRepo = {
@@ -25,7 +26,12 @@ describe("ExpenseService - High Coverage", () => {
     mockGroupRepo = {
       findMembers: mock(),
     };
-    expenseService = new ExpenseService(mockExpenseRepo, mockGroupRepo);
+    mockCache = {
+      get: mock(),
+      set: mock(),
+      delete: mock(),
+    };
+    expenseService = new ExpenseService(mockExpenseRepo, mockGroupRepo, mockCache);
   });
 
   describe("createExpense", () => {
@@ -58,6 +64,7 @@ describe("ExpenseService - High Coverage", () => {
 
       const res = await expenseService.create(data, "u1");
       expect(res.id).toBe("e1");
+      expect(mockCache.delete).toHaveBeenCalled();
     });
 
     test("should fail if payer is not in group", async () => {
@@ -82,12 +89,13 @@ describe("ExpenseService - High Coverage", () => {
 
   describe("findByGroup", () => {
     test("should return paginated expenses", async () => {
+      mockGroupRepo.findMembers.mockResolvedValue([{ userId: "u1" }]);
       mockExpenseRepo.findByGroup.mockResolvedValue({
         items: [{ id: "e1", description: "Lunch", payerName: "Admin" }],
         total: 1,
       });
 
-      const res = await expenseService.findByGroup("g1", {
+      const res = await expenseService.findByGroup("g1", "u1", {
         page: 1,
         limit: 10,
       });
@@ -99,8 +107,8 @@ describe("ExpenseService - High Coverage", () => {
 
   describe("softDelete", () => {
     test("should throw 404 if not found", async () => {
-      mockExpenseRepo.softDelete.mockResolvedValue(null);
-      expect(expenseService.deleteExpense("none")).rejects.toThrow("EXPENSE_NOT_FOUND");
+      mockExpenseRepo.findById.mockResolvedValue(null);
+      expect(expenseService.deleteExpense("none", "u1")).rejects.toThrow("EXPENSE_NOT_FOUND");
     });
   });
 });

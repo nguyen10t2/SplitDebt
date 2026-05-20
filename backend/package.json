@@ -15,6 +15,7 @@
   "dependencies": {
     "@elysiajs/cors": "^1.4.2",
     "@elysiajs/openapi": "^1.4.15",
+    "arctic": "^3.7.0",
     "argon2": "^0.44.0",
     "drizzle-kit": "^0.31.10",
     "drizzle-orm": "^0.45.2",

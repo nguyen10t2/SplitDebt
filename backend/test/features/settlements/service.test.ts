@@ -5,6 +5,7 @@ describe("SettlementService - High Coverage", () => {
   let settlementService: SettlementService;
   let mockSettlementRepo: any;
   let mockGroupRepo: any;
+  let mockCache: any;
 
   beforeEach(() => {
     mockSettlementRepo = {
@@ -17,7 +18,12 @@ describe("SettlementService - High Coverage", () => {
     mockGroupRepo = {
       findMembers: mock(),
     };
-    settlementService = new SettlementService(mockSettlementRepo, mockGroupRepo);
+    mockCache = {
+      get: mock(),
+      set: mock(),
+      delete: mock(),
+    };
+    settlementService = new SettlementService(mockSettlementRepo, mockGroupRepo, mockCache);
   });
 
   describe("createSettlement", () => {
@@ -37,19 +43,21 @@ describe("SettlementService - High Coverage", () => {
         createdAt: new Date(),
       });
 
-      const res = await settlementService.create(data);
+      const res = await settlementService.create(data, "u1");
       expect(res.id).toBe("s1");
+      expect(mockCache.delete).toHaveBeenCalled();
     });
 
     test("should fail if sender or receiver not in group", async () => {
       mockGroupRepo.findMembers.mockResolvedValue([{ userId: "u1" }]);
       const data: any = { groupId: "g1", receiverId: "u99", senderId: "u1" };
-      expect(settlementService.create(data)).rejects.toThrow("SENDER_RECEIVER_NOT_IN_GROUP");
+      expect(settlementService.create(data, "u1")).rejects.toThrow("SENDER_RECEIVER_NOT_IN_GROUP");
     });
   });
 
   describe("findById", () => {
     test("should return settlement if found", async () => {
+      mockGroupRepo.findMembers.mockResolvedValue([{ userId: "u1" }]);
       mockSettlementRepo.findById.mockResolvedValue({
         id: "s1",
         amount: 50,
@@ -60,13 +68,13 @@ describe("SettlementService - High Coverage", () => {
         settledAt: new Date(),
         createdAt: new Date(),
       });
-      const res = await settlementService.findById("s1");
+      const res = await settlementService.findById("s1", "u1");
       expect(res.id).toBe("s1");
     });
 
     test("should throw 404 if not found", async () => {
       mockSettlementRepo.findById.mockResolvedValue(null);
-      expect(settlementService.findById("none")).rejects.toThrow("SETTLEMENT_NOT_FOUND");
+      expect(settlementService.findById("none", "u1")).rejects.toThrow("SETTLEMENT_NOT_FOUND");
     });
   });
 
@@ -86,12 +94,13 @@ describe("SettlementService - High Coverage", () => {
           createdAt: new Date(),
         },
       ];
+      mockGroupRepo.findMembers.mockResolvedValue([{ userId: "u1" }]);
       mockSettlementRepo.findPaginatedByGroup.mockResolvedValue({
         items: mockItems,
         total: 1,
       });
 
-      const res = await settlementService.findByGroup("g1", { page: 1, limit: 5 });
+      const res = await settlementService.findByGroup("g1", "u1", { page: 1, limit: 5 });
       expect(res.items).toHaveLength(1);
       expect(res.items[0].senderName).toBe("User 1");
       expect(res.items[0].receiverName).toBe("User 2");
@@ -102,14 +111,23 @@ describe("SettlementService - High Coverage", () => {
 
   describe("cancelSettlement", () => {
     test("should successfully soft delete if exists", async () => {
+      mockGroupRepo.findMembers.mockResolvedValue([{ userId: "u1" }]);
+      mockSettlementRepo.findById.mockResolvedValue({
+        id: "s1",
+        groupId: "g1",
+        senderId: "u1",
+        receiverId: "u2"
+      });
       mockSettlementRepo.softDelete.mockResolvedValue({ id: "s1" });
-      await settlementService.cancelSettlement("s1");
+      
+      await settlementService.cancelSettlement("s1", "u1");
       expect(mockSettlementRepo.softDelete).toHaveBeenCalledWith("s1");
+      expect(mockCache.delete).toHaveBeenCalled();
     });
 
     test("should throw 404 if not found", async () => {
-      mockSettlementRepo.softDelete.mockResolvedValue(null);
-      expect(settlementService.cancelSettlement("none")).rejects.toThrow("SETTLEMENT_NOT_FOUND");
+      mockSettlementRepo.findById.mockResolvedValue(null);
+      expect(settlementService.cancelSettlement("none", "u1")).rejects.toThrow("SETTLEMENT_NOT_FOUND");
     });
   });
 });

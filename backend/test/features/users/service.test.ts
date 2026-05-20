@@ -143,7 +143,11 @@ describe("UserService - High Coverage", () => {
     });
 
     test("should succeed and rotate tokens", async () => {
-      mockCache.get.mockResolvedValue("u1");
+      mockCache.get.mockImplementation((key: string) => {
+        if (key.startsWith('refreshToken:')) return Promise.resolve('u1');
+        if (key.startsWith('sessions:')) return Promise.resolve(['jti']);
+        return Promise.resolve(null);
+      });
       const res = await userService.refresh("valid_refresh");
       expect(res.accessToken).toBe("access_token");
       expect(mockCache.delete).toHaveBeenCalled();

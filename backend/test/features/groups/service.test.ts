@@ -6,8 +6,8 @@ describe("GroupService - High Coverage", () => {
   let mockGroupRepo: any;
   let mockExpenseRepo: any;
   let mockSettlementRepo: any;
-
   let mockUserRepo: any;
+  let mockCache: any;
 
   beforeEach(() => {
     mockGroupRepo = {
@@ -29,11 +29,17 @@ describe("GroupService - High Coverage", () => {
     mockUserRepo = {
       findById: mock(),
     };
+    mockCache = {
+      get: mock(),
+      set: mock(),
+      delete: mock(),
+    };
     groupService = new GroupService(
       mockGroupRepo,
       mockExpenseRepo,
       mockSettlementRepo,
       mockUserRepo,
+      mockCache
     );
   });
 
@@ -71,6 +77,7 @@ describe("GroupService - High Coverage", () => {
 
       const res = await groupService.joinByInviteCode("CODE", "u2");
       expect(res.id).toBe("g1");
+      expect(mockCache.delete).toHaveBeenCalled();
     });
 
     test("should throw if code invalid", async () => {
@@ -93,6 +100,7 @@ describe("GroupService - High Coverage", () => {
         { userId: "B", fullName: "User B" },
         { userId: "C", fullName: "User C" },
       ]);
+      mockCache.get.mockResolvedValue(null);
 
       // A pays 300, split between A, B, C (100 each)
       // Net: A: +200, B: -100, C: -100
@@ -110,29 +118,32 @@ describe("GroupService - High Coverage", () => {
       ]);
       mockSettlementRepo.findByGroup.mockResolvedValue([]);
 
-      const res = await groupService.getGroupSummary("g1");
+      const res = await groupService.getGroupSummary("g1", "A");
       expect(res.balances.find((b) => b.userId === "A")?.netAmount).toBe(200);
       expect(res.suggestions).toHaveLength(2);
       expect(res.balances[0].fullName).toBeDefined();
     });
 
     test("should throw if group not found", async () => {
+      mockGroupRepo.findMembers.mockResolvedValue([{ userId: "A" }]);
       mockGroupRepo.findById.mockResolvedValue(null);
-      expect(groupService.getGroupSummary("none")).rejects.toThrow("GROUP_NOT_FOUND");
+      expect(groupService.getGroupSummary("none", "A")).rejects.toThrow("GROUP_NOT_FOUND");
     });
   });
 
   describe("addMember", () => {
     test("should add member if group exists", async () => {
       mockGroupRepo.findById.mockResolvedValue({ id: "g1" });
+      mockGroupRepo.findMembers.mockResolvedValue([{ userId: "adminId", role: "ADMIN" }]);
       mockGroupRepo.addMember.mockResolvedValue({
         userId: "u1",
         groupId: "g1",
         role: "MEMBER",
       });
 
-      const res = await groupService.addMember("g1", { userId: "u1" });
+      const res = await groupService.addMember("g1", { userId: "u1" }, "adminId");
       expect(res.userId).toBe("u1");
+      expect(mockCache.delete).toHaveBeenCalled();
     });
   });
 
@@ -143,7 +154,7 @@ describe("GroupService - High Coverage", () => {
         { userId: "u2", fullName: "User 2", role: "MEMBER" },
       ]);
 
-      const res = await groupService.getMembers("g1");
+      const res = await groupService.getMembers("g1", "u1");
       expect(res).toHaveLength(2);
       expect(res[0].fullName).toBe("User 1");
     });
@@ -151,8 +162,9 @@ describe("GroupService - High Coverage", () => {
 
   describe("deleteGroup", () => {
     test("should throw if not found or already deleted", async () => {
+      mockGroupRepo.findMembers.mockResolvedValue([{ userId: "adminId", role: "ADMIN" }]);
       mockGroupRepo.softDelete.mockResolvedValue(null);
-      expect(groupService.deleteGroup("none")).rejects.toThrow("GROUP_NOT_FOUND");
+      expect(groupService.deleteGroup("none", "adminId")).rejects.toThrow("GROUP_NOT_FOUND");
     });
   });
 });

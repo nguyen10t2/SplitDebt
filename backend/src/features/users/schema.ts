@@ -16,7 +16,9 @@ export const users = pgTable(
     fullName: varchar("full_name", { length: 255 }).notNull(),
     id: uuidV7("id").primaryKey(),
     isActive: boolean("is_active").notNull().default(true),
-    passwordHash: text("password_hash").notNull(),
+    passwordHash: text("password_hash"),
+    googleId: varchar("google_id", { length: 255 }).unique(),
+    avatarUrl: text("avatar_url"),
     phone: varchar("phone", { length: 16 }),
     phoneVerified: boolean("phone_verified").notNull().default(false),
     preferredCurrency: currencyCode("preferred_currency").notNull().default(Currency.VND),
@@ -29,6 +31,7 @@ export const users = pgTable(
     index("idx_users_deleted")
       .on(table.deletedAt)
       .where(sql`deleted_at IS NULL`),
+    index("idx_users_google_id").on(table.googleId),
   ],
 );
 

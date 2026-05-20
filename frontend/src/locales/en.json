@@ -25,6 +25,8 @@
     "createAccountSubtitle": "Start splitting expenses with your colleagues",
     "sendOtp": "Sending OTP...",
     "continue": "Continue",
+    "continueWithGoogle": "Continue with Google",
+    "orEmail": "Or continue with Email",
     "verifyOtp": "Verify OTP",
     "otpSent": "A verification code has been sent to {email}",
     "otpLabel": "OTP Code (6 digits)",

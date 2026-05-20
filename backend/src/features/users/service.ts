@@ -53,32 +53,16 @@ export class UserService {
     return UserMapper.toResponse(user);
   }
 
-  async signIn(
-    data: UserRequestDto.SignInRequest,
-  ): Promise<{ accessToken: string; refreshToken: string }> {
-    const user = await this.userRepo.findByEmail(data.email);
-    if (!user) {
-      logger.warn({ email: data.email }, "Failed sign-in attempt: Email not found");
-      throw AppError.NotFound("INVALID_CREDENTIALS");
-    }
-    const isPasswordValid = await verify(user.passwordHash, data.password);
-    if (!isPasswordValid) {
-      logger.warn(
-        { email: data.email, userId: user.id },
-        "Failed sign-in attempt: Invalid password",
-      );
-      throw AppError.Unauthorized("INVALID_CREDENTIALS");
-    }
-
+  private async createSession(userId: string): Promise<{ accessToken: string; refreshToken: string }> {
     const jti = randomUUIDv7();
     const [accessToken, refreshToken] = await Promise.all([
       JWT.genAccessToken({
-        sub: user.id,
+        sub: userId,
         type: "access",
       }),
       JWT.genRefreshToken({
         jti,
-        sub: user.id,
+        sub: userId,
         type: "refresh",
       }),
     ]);
@@ -86,7 +70,7 @@ export class UserService {
     const key = `refreshToken:${jti}`;
     
     // Manage max sessions per user to prevent cache bloat
-    const sessionKey = `sessions:${user.id}`;
+    const sessionKey = `sessions:${userId}`;
     const MAX_SESSIONS = 5;
     
     const activeSessions = (await this.cache.get<string[]>(sessionKey)) || [];
@@ -101,12 +85,84 @@ export class UserService {
     }
 
     await Promise.all([
-      this.cache.set(key, user.id, REFRESH_TOKEN_EXPIRATION),
+      this.cache.set(key, userId, REFRESH_TOKEN_EXPIRATION),
       this.cache.set(sessionKey, activeSessions, REFRESH_TOKEN_EXPIRATION)
     ]);
     
-    logger.info({ email: user.email, userId: user.id }, "User signed in");
     return { accessToken, refreshToken };
+  }
+
+  async signIn(
+    data: UserRequestDto.SignInRequest,
+  ): Promise<{ accessToken: string; refreshToken: string }> {
+    const user = await this.userRepo.findByEmail(data.email);
+    if (!user) {
+      logger.warn({ email: data.email }, "Failed sign-in attempt: Email not found");
+      throw AppError.NotFound("INVALID_CREDENTIALS");
+    }
+    
+    // If user registered with Google only, they might not have a password
+    if (!user.passwordHash) {
+      throw AppError.Unauthorized("PLEASE_USE_GOOGLE_LOGIN");
+    }
+    
+    const isPasswordValid = await verify(user.passwordHash, data.password);
+    if (!isPasswordValid) {
+      logger.warn(
+        { email: data.email, userId: user.id },
+        "Failed sign-in attempt: Invalid password",
+      );
+      throw AppError.Unauthorized("INVALID_CREDENTIALS");
+    }
+
+    const tokens = await this.createSession(user.id);
+    logger.info({ email: user.email, userId: user.id }, "User signed in");
+    return tokens;
+  }
+
+  async signInWithGoogle(
+    googleId: string,
+    email: string,
+    fullName: string,
+    avatarUrl?: string
+  ): Promise<{ accessToken: string; refreshToken: string }> {
+    let user = await this.userRepo.findByGoogleId(googleId);
+
+    if (!user) {
+      // Try finding by email to link accounts
+      user = await this.userRepo.findByEmail(email);
+      
+      if (user) {
+        // Link google account to existing email
+        user = await this.userRepo.update(user.id, { 
+          googleId, 
+          avatarUrl: user.avatarUrl || avatarUrl 
+        });
+        logger.info({ userId: user.id, email }, "Linked Google account to existing user");
+      } else {
+        // Create new user
+        user = await this.userRepo.create({
+          email: email.toLowerCase(),
+          fullName,
+          googleId,
+          avatarUrl,
+          emailVerified: true, // Google verified it
+          passwordHash: null, // No password for Google users
+          phone: null,
+          preferredCurrency: Currency.VND,
+        });
+        logger.info({ userId: user.id, email }, "Created new user via Google Sign-In");
+      }
+    } else {
+      // Update avatar if it changed (optional, but good practice)
+      if (avatarUrl && user.avatarUrl !== avatarUrl) {
+         await this.userRepo.update(user.id, { avatarUrl });
+      }
+    }
+
+    const tokens = await this.createSession(user.id);
+    logger.info({ email: user.email, userId: user.id }, "User signed in with Google");
+    return tokens;
   }
 
 
