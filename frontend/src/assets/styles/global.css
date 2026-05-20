@@ -16,7 +16,7 @@
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 font-sans antialiased;
+    @apply bg-slate-50 text-slate-900 font-sans antialiased transition-colors duration-200 dark:bg-slate-900 dark:text-slate-100;
   }
 }
 
@@ -26,23 +26,23 @@
   }
 
   .btn-primary {
-    @apply bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed dark:bg-blue-500 dark:hover:bg-blue-600;
   }
 
   .btn-outline {
-    @apply border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100;
+    @apply border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700;
   }
 
   .card {
-    @apply bg-white border border-slate-200 shadow-sm p-6 rounded-sm;
+    @apply bg-white border border-slate-200 shadow-sm p-6 rounded-sm dark:bg-slate-800 dark:border-slate-700 dark:shadow-none;
   }
 
   .form-input {
-    @apply w-full px-3 py-2 border border-slate-200 rounded-sm outline-none transition-colors focus:border-blue-500;
+    @apply w-full px-3 py-2 border border-slate-200 rounded-sm outline-none transition-colors focus:border-blue-500 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100 dark:focus:border-blue-400;
   }
 
   .form-label {
-    @apply block text-sm font-medium text-slate-700 mb-1;
+    @apply block text-sm font-medium text-slate-700 mb-1 dark:text-slate-300;
   }
 
   .container {

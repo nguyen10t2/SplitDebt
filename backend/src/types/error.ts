@@ -1,5 +1,4 @@
 import Elysia, { t, type TSchema } from "elysia";
-import { logger } from "../utils/log";
 
 export const ok = <T>(message = "OK", data?: T) => ({
   message,
@@ -71,25 +70,42 @@ class AppError extends Error {
   }
 }
 
+import { getLanguageFromHeader, t as translate } from "../utils/i18n";
+
 export const errorHandle = new Elysia({
   name: "AppError",
 })
   .error({
     AppError,
   })
-  .onError(({ error, code, status }) => {
+  .onError(({ error, code, status, request }) => {
+    const lang = getLanguageFromHeader(request.headers.get("accept-language"));
+
     switch (code) {
-      case "AppError":
-        return status(error.status, err(error.message));
+      case "AppError": {
+        let msg = error.message;
+        // Check if message is a JSON string (for params)
+        if (msg.startsWith("{") && msg.endsWith("}")) {
+          try {
+            const parsed = JSON.parse(msg);
+            msg = translate(parsed.key, lang, parsed.params);
+          } catch {
+            msg = translate(error.message, lang);
+          }
+        } else {
+          msg = translate(error.message, lang);
+        }
+        return status(error.status, err(msg));
+      }
 
       case "NOT_FOUND":
-        return status(404, err("Not Found"));
+        return status(404, err(translate("NOT_FOUND", lang)));
 
       case "VALIDATION":
-        return status(422, err(error.message));
+        return status(422, err(translate("VALIDATION_ERROR", lang)));
 
       default:
-        return status(500, err("Internal Server Error"));
+        return status(500, err(translate("INTERNAL_SERVER_ERROR", lang)));
     }
   })
   .as("global");

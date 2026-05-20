@@ -25,10 +25,7 @@ export const auth = new Elysia({
       const payload = await JWT.verifyAccessToken(token);
       return { user: payload };
     } catch (error) {
-      logger.warn(
-        { error, token: token.slice(0, 10) + "..." },
-        "Token verification failed",
-      );
+      logger.warn({ error, token: `${token.slice(0, 10)}...` }, "Token verification failed");
       return status(401, "Invalid or expired token");
     }
   })

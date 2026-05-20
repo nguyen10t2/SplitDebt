@@ -1,14 +1,14 @@
 import { index, pgTable, primaryKey, text, timestamp, varchar } from "drizzle-orm/pg-core";
 import { created, updated, uuidV7 } from "../../helpers/drizzle_custom";
 import { users } from "../users/schema";
-import { currencyCode, groupRoleEnum } from "../enum";
+import { currencyCode, groupRoleEnum, Currency, GroupRole } from "../enum";
 import { relations, sql } from "drizzle-orm";
 
 export const groups = pgTable(
   "groups",
   {
     createdAt: created("created_at"),
-    defaultCurrency: currencyCode("default_currency").notNull().default("VND"),
+    defaultCurrency: currencyCode("default_currency").notNull().default(Currency.VND),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     description: text("description"),
     id: uuidV7("id").primaryKey(),
@@ -30,7 +30,7 @@ export const groupMembers = pgTable(
       .notNull()
       .references(() => groups.id, { onDelete: "restrict" }),
     joinedAt: created("joined_at"),
-    role: groupRoleEnum("role").notNull().default("MEMBER"),
+    role: groupRoleEnum("role").notNull().default(GroupRole.MEMBER),
     userId: uuidV7("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),

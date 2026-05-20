@@ -11,7 +11,7 @@ import {
 import { created, updated, uuidV7 } from "../../helpers/drizzle_custom";
 import { users } from "../users/schema";
 import { groups } from "../groups/schema";
-import { currencyCode, splitType } from "../enum";
+import { currencyCode, splitType, SplitType } from "../enum";
 import { relations, sql } from "drizzle-orm";
 
 export const expenses = pgTable(
@@ -33,7 +33,7 @@ export const expenses = pgTable(
     payerId: uuidV7("payer_id")
       .notNull()
       .references(() => users.id),
-    splitType: splitType("split_type").notNull().default("EQUAL"),
+    splitType: splitType("split_type").notNull().default(SplitType.EQUAL),
     updatedAt: updated("updated_at"),
   },
   (table) => [

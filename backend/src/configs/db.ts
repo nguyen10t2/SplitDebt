@@ -1,7 +1,4 @@
-import {
-  drizzle,
-  type PostgresJsQueryResultHKT,
-} from "drizzle-orm/postgres-js";
+import { drizzle, type PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
 import { get_env } from "../helpers";
 import type { PgTransaction } from "drizzle-orm/pg-core";
 import * as usersSchema from "../features/users/schema";
@@ -32,6 +29,4 @@ export const db = drizzle(dbUrl, {
 });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type DbType =
-  | typeof db
-  | PgTransaction<PostgresJsQueryResultHKT, typeof schema, any>;
+export type DbType = typeof db | PgTransaction<PostgresJsQueryResultHKT, typeof schema, any>;

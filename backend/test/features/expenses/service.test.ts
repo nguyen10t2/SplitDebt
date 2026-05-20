@@ -63,11 +63,8 @@ describe("ExpenseService - High Coverage", () => {
     test("should fail if payer is not in group", async () => {
       mockGroupRepo.findMembers.mockResolvedValue([{ userId: "u2" }]);
       expect(
-        expenseService.create(
-          { groupId: "g1", payerId: "u1", shares: [] } as any,
-          "u2",
-        ),
-      ).rejects.toThrow("Người trả tiền không thuộc nhóm này");
+        expenseService.create({ groupId: "g1", payerId: "u1", shares: [] } as any, "u2"),
+      ).rejects.toThrow("PAYER_NOT_IN_GROUP");
     });
 
     test("should fail if a participant is not in group", async () => {
@@ -78,7 +75,7 @@ describe("ExpenseService - High Coverage", () => {
         shares: [{ shareAmount: 50, userId: "u2" }], // U2 not in group
       };
       expect(expenseService.create(data, "u1")).rejects.toThrow(
-        "Người dùng u2 không thuộc nhóm này",
+        '{"key":"USER_NOT_IN_GROUP","params":{"userId":"u2"}}',
       );
     });
   });
@@ -103,9 +100,7 @@ describe("ExpenseService - High Coverage", () => {
   describe("softDelete", () => {
     test("should throw 404 if not found", async () => {
       mockExpenseRepo.softDelete.mockResolvedValue(null);
-      expect(expenseService.deleteExpense("none")).rejects.toThrow(
-        "Hóa đơn không tồn tại hoặc đã bị xóa",
-      );
+      expect(expenseService.deleteExpense("none")).rejects.toThrow("EXPENSE_NOT_FOUND");
     });
   });
 });

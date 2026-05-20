@@ -7,6 +7,8 @@ import { db } from "../../configs/db";
 import AppError from "../../types/error";
 import { type SharedDto } from "../../types/shared";
 import { logger } from "../../utils/log";
+import { SplitType } from "../enum";
+import type { CacheStore } from "../../utils/cache";
 
 type ExpenseResponse = ExpenseResponseDto.ExpenseResponse;
 
@@ -14,6 +16,7 @@ export class ExpenseService {
   constructor(
     private readonly expenseRepo: ExpenseRepository,
     private readonly groupRepo: GroupRepository,
+    private readonly cache: CacheStore,
   ) {}
 
   async create(
@@ -24,14 +27,18 @@ export class ExpenseService {
     const members = await this.groupRepo.findMembers(data.groupId);
     const memberIds = new Set(members.map((m) => m.userId));
 
+    if (!memberIds.has(createdById)) {
+      throw AppError.Forbidden("You are not a member of this group");
+    }
+
     if (!memberIds.has(data.payerId)) {
-      throw AppError.BadRequest("Người trả tiền không thuộc nhóm này");
+      throw AppError.BadRequest("PAYER_NOT_IN_GROUP");
     }
 
     for (const share of data.shares) {
       if (!memberIds.has(share.userId)) {
         throw AppError.BadRequest(
-          `Người dùng ${share.userId} không thuộc nhóm này`,
+          JSON.stringify({ key: "USER_NOT_IN_GROUP", params: { userId: share.userId } }),
         );
       }
     }
@@ -44,12 +51,10 @@ export class ExpenseService {
           createdById,
           currency: data.currency,
           description: data.description,
-          expenseDate: data.expenseDate
-            ? new Date(data.expenseDate)
-            : new Date(),
+          expenseDate: data.expenseDate ? new Date(data.expenseDate) : new Date(),
           groupId: data.groupId,
           payerId: data.payerId,
-          splitType: data.splitType ?? "EQUAL",
+          splitType: data.splitType ?? SplitType.EQUAL,
         },
         tx,
       );
@@ -63,6 +68,9 @@ export class ExpenseService {
         })),
         tx,
       );
+
+      // Invalidate group summary cache
+      await this.cache.delete(`group_summary:${data.groupId}`);
 
       logger.info(
         {
@@ -79,23 +87,27 @@ export class ExpenseService {
     });
   }
 
-  async findById(id: string): Promise<ExpenseResponse> {
-    const [expense, shares] = await Promise.all([
-      this.expenseRepo.findById(id),
-      this.expenseRepo.findSharesByExpense(id),
-    ]);
-
+  async findById(id: string, currentUserId?: string): Promise<ExpenseResponse> {
+    const expense = await this.expenseRepo.findById(id);
     if (!expense) {
-      throw AppError.NotFound("Hóa đơn không tồn tại");
+      throw AppError.NotFound("EXPENSE_NOT_FOUND");
     }
 
+    if (currentUserId) {
+      await this.ensureMembership(expense.groupId, currentUserId);
+    }
+
+    const shares = await this.expenseRepo.findSharesByExpense(id);
     return ExpenseMapper.toResponse(expense, shares);
   }
 
   async findByGroup(
     groupId: string,
+    currentUserId: string,
     pagination: SharedDto.PaginationRequest = { limit: 20, page: 1 },
   ): Promise<SharedDto.Paginated<ExpenseResponse>> {
+    await this.ensureMembership(groupId, currentUserId);
+
     const limit = pagination.limit ?? 20;
     const page = pagination.page ?? 1;
     const offset = (page - 1) * limit;
@@ -116,11 +128,37 @@ export class ExpenseService {
     };
   }
 
-  async deleteExpense(id: string): Promise<void> {
-    const result = await this.expenseRepo.softDelete(id);
-    if (!result) {
-      throw AppError.NotFound("Hóa đơn không tồn tại hoặc đã bị xóa");
+  async deleteExpense(id: string, currentUserId: string): Promise<void> {
+    const expense = await this.expenseRepo.findById(id);
+    if (!expense) {
+      throw AppError.NotFound("EXPENSE_NOT_FOUND");
     }
-    logger.info({ expenseId: id }, "Expense deleted");
+
+    const members = await this.groupRepo.findMembers(expense.groupId);
+    const member = members.find((m) => m.userId === currentUserId);
+
+    if (!member) {
+      throw AppError.Forbidden("You are not a member of this group");
+    }
+
+    // Only creator or admin can delete
+    if (expense.createdById !== currentUserId && member.role !== "ADMIN") {
+      throw AppError.Forbidden("You do not have permission to delete this expense");
+    }
+
+    await this.expenseRepo.softDelete(id);
+    
+    // Invalidate group summary cache
+    await this.cache.delete(`group_summary:${expense.groupId}`);
+    
+    logger.info({ expenseId: id, deletedBy: currentUserId }, "Expense deleted");
+  }
+
+  private async ensureMembership(groupId: string, userId: string): Promise<void> {
+    const members = await this.groupRepo.findMembers(groupId);
+    const isMember = members.some((m) => m.userId === userId);
+    if (!isMember) {
+      throw AppError.Forbidden("You are not a member of this group");
+    }
   }
 }

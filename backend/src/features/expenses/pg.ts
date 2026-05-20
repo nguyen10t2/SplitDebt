@@ -23,18 +23,13 @@ export class DrizzleExpenses implements ExpenseRepository {
     return result;
   }
 
-  async createShares(
-    data: NewExpenseShareEntity[],
-    pool?: DbType,
-  ): Promise<ExpenseShareEntity[]> {
+  async createShares(data: NewExpenseShareEntity[], pool?: DbType): Promise<ExpenseShareEntity[]> {
     const query = this.baseQuery(pool);
     try {
       return await query.insert(expenseShares).values(data).returning();
     } catch (error: any) {
       if (error.code === "23505") {
-        throw AppError.Conflict(
-          "One or more users already have a share in this expense",
-        );
+        throw AppError.Conflict("One or more users already have a share in this expense");
       }
       throw error;
     }
@@ -171,10 +166,7 @@ export class DrizzleExpenses implements ExpenseRepository {
       .where(eq(expenseShares.expenseId, expenseId));
   }
 
-  async softDelete(
-    id: string,
-    pool?: DbType,
-  ): Promise<ExpenseEntity | undefined> {
+  async softDelete(id: string, pool?: DbType): Promise<ExpenseEntity | undefined> {
     const query = this.baseQuery(pool);
     const [result] = await query
       .update(expenses)

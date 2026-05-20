@@ -10,7 +10,9 @@ export namespace SettlementResponseDto {
     groupId: t.String({ format: "uuid" }),
     id: t.String({ format: "uuid" }),
     receiverId: t.String({ format: "uuid" }),
+    receiverName: t.Optional(t.String()),
     senderId: t.String({ format: "uuid" }),
+    senderName: t.Optional(t.String()),
     settledAt: t.Date(),
   });
 

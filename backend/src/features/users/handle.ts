@@ -35,7 +35,30 @@ export const userHandle = new Elysia({
     },
     {
       body: UserRequestDto.SignUpModel,
+      rateLimit: {
+        max: 5,
+        duration: 60000,
+      },
     },
+  )
+  .post(
+    "/forgot-password/otp",
+    async ({ body, userService, status }) => {
+      await userService.requestForgotPasswordOtp(body.email);
+      return status(200, ok("OTP sent successfully", null));
+    },
+    {
+      body: UserRequestDto.ForgotPasswordOtpModel,
+      rateLimit: { max: 3, duration: 60000 },
+    },
+  )
+  .post(
+    "/forgot-password/reset",
+    async ({ body, userService, status }) => {
+      await userService.resetPassword(body);
+      return status(200, ok("Password reset successfully", null));
+    },
+    { body: UserRequestDto.ResetPasswordModel },
   )
   .post(
     "/signin",
@@ -51,19 +74,20 @@ export const userHandle = new Elysia({
     },
     {
       body: UserRequestDto.SignInModel,
+      rateLimit: {
+        max: 10,
+        duration: 60000,
+      },
     },
   )
-  .post(
-    "/refresh",
-    async ({ userService, cookie: { refreshCookie }, status }) => {
-      const { accessToken, refreshToken } = await userService.refresh(
-        refreshCookie.value as string | undefined,
-      );
-      refreshCookie.value = refreshToken;
-      refreshCookie.expires = new Date(Date.now() + REFRESH_TOKEN_EXPIRATION);
-      return status(200, ok("Token refreshed successfully", { accessToken }));
-    },
-  )
+  .post("/refresh", async ({ userService, cookie: { refreshCookie }, status }) => {
+    const { accessToken, refreshToken } = await userService.refresh(
+      refreshCookie.value as string | undefined,
+    );
+    refreshCookie.value = refreshToken;
+    refreshCookie.expires = new Date(Date.now() + REFRESH_TOKEN_EXPIRATION);
+    return status(200, ok("Token refreshed successfully", { accessToken }));
+  })
   .post("/signout", async ({ userService, cookie: { refreshCookie } }) => {
     await userService.signOut(refreshCookie.value as string | undefined);
     refreshCookie.remove();
@@ -82,6 +106,20 @@ export const userHandle = new Elysia({
     },
     {
       body: UserRequestDto.UpdateUserModel,
+    },
+  )
+  .post(
+    "/me/password",
+    async ({ userService, user, body, status }) => {
+      await userService.changePassword(user.sub, body);
+      return status(200, ok("Password changed successfully", null));
+    },
+    {
+      body: UserRequestDto.ChangePasswordModel,
+      rateLimit: {
+        max: 5,
+        duration: 60000,
+      },
     },
   )
   .get(

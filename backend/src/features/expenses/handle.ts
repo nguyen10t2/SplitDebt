@@ -27,8 +27,8 @@ export const expenseHandle = new Elysia({
   )
   .get(
     "/:id",
-    async ({ params, expenseService }) => {
-      const expense = await expenseService.findById(params.id);
+    async ({ params, expenseService, user }) => {
+      const expense = await expenseService.findById(params.id, user.sub);
       return ok("Expense found successfully", expense);
     },
     {
@@ -37,8 +37,8 @@ export const expenseHandle = new Elysia({
   )
   .get(
     "/group/:id",
-    async ({ params, expenseService, query }) => {
-      const expenses = await expenseService.findByGroup(params.id, query);
+    async ({ params, expenseService, query, user }) => {
+      const expenses = await expenseService.findByGroup(params.id, user.sub, query);
       return ok("Expenses for group retrieved successfully", expenses);
     },
     {
@@ -48,8 +48,8 @@ export const expenseHandle = new Elysia({
   )
   .delete(
     "/:id",
-    async ({ params, expenseService }) => {
-      await expenseService.deleteExpense(params.id);
+    async ({ params, expenseService, user }) => {
+      await expenseService.deleteExpense(params.id, user.sub);
       return ok("Expense deleted successfully");
     },
     {

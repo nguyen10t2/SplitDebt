@@ -2,14 +2,11 @@ import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { UserService } from "../../../src/features/users/service";
 import AppError from "../../../src/types/error";
 
-const VALID_HASH =
-  "$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$Rdesc8v3Bn9487H9UvM4iA";
+const VALID_HASH = "$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$Rdesc8v3Bn9487H9UvM4iA";
 
 mock.module("../../../src/utils/hash", () => ({
   hash: mock(() => Promise.resolve(VALID_HASH)),
-  verify: mock((h: string, p: string) =>
-    Promise.resolve(p === "correct_password"),
-  ),
+  verify: mock((h: string, p: string) => Promise.resolve(p === "correct_password")),
 }));
 
 mock.module("../../../src/utils/email", () => ({
@@ -53,16 +50,14 @@ describe("UserService - High Coverage", () => {
   describe("requestOtp", () => {
     test("should throw if email already exists", async () => {
       mockUserRepo.findByEmail.mockResolvedValue({ id: "u1" });
-      expect(userService.requestOtp("exist@b.com")).rejects.toThrow(
-        "Email đã được sử dụng",
-      );
+      expect(userService.requestOtp("exist@b.com")).rejects.toThrow("USER_ALREADY_EXISTS");
     });
 
     test("should set cache and send email if email is new", async () => {
       mockUserRepo.findByEmail.mockResolvedValue(null);
       await userService.requestOtp("new@b.com");
       expect(mockCache.set).toHaveBeenCalled();
-      const sendOTP = require("../../../src/utils/email").sendOTP;
+      const { sendOTP } = require("../../../src/utils/email");
       expect(sendOTP).toHaveBeenCalled();
     });
   });
@@ -77,7 +72,7 @@ describe("UserService - High Coverage", () => {
           password: "password",
           otp: "123456",
         }),
-      ).rejects.toThrow("Mã xác thực không chính xác hoặc đã hết hạn");
+      ).rejects.toThrow("INVALID_OTP");
     });
 
     test("should hash password, create user, and delete OTP cache", async () => {
@@ -108,9 +103,9 @@ describe("UserService - High Coverage", () => {
   describe("signIn", () => {
     test("should fail if user not found", async () => {
       mockUserRepo.findByEmail.mockResolvedValue(null);
-      expect(
-        userService.signIn({ email: "none@ex.com", password: "p" }),
-      ).rejects.toThrow("Email hoặc mật khẩu không chính xác");
+      expect(userService.signIn({ email: "none@ex.com", password: "p" })).rejects.toThrow(
+        "INVALID_CREDENTIALS",
+      );
     });
 
     test("should fail if password incorrect", async () => {
@@ -118,9 +113,9 @@ describe("UserService - High Coverage", () => {
         id: "u1",
         passwordHash: VALID_HASH,
       });
-      expect(
-        userService.signIn({ email: "a@b.com", password: "wrong" }),
-      ).rejects.toThrow("Email hoặc mật khẩu không chính xác");
+      expect(userService.signIn({ email: "a@b.com", password: "wrong" })).rejects.toThrow(
+        "INVALID_CREDENTIALS",
+      );
     });
 
     test("should succeed and set cache", async () => {
@@ -139,16 +134,12 @@ describe("UserService - High Coverage", () => {
 
   describe("refresh", () => {
     test("should throw if token missing", async () => {
-      expect(userService.refresh(undefined)).rejects.toThrow(
-        "Phiên đăng nhập không hợp lệ",
-      );
+      expect(userService.refresh(undefined)).rejects.toThrow("INVALID_SESSION");
     });
 
     test("should throw if jti not in cache", async () => {
       mockCache.get.mockResolvedValue(null);
-      expect(userService.refresh("valid_refresh")).rejects.toThrow(
-        "Phiên đăng nhập không hợp lệ",
-      );
+      expect(userService.refresh("valid_refresh")).rejects.toThrow("INVALID_SESSION");
     });
 
     test("should succeed and rotate tokens", async () => {

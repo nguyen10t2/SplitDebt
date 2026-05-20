@@ -30,7 +30,6 @@ export const defaultLogger = logixlysia({
     useColors: isDev,
     ip: true,
     autoRedact: false, // Disabled to avoid ReadableStream issues
-    customLogFormat:
-      "{now} {level} {duration} {method} {pathname} {status} {ip}",
+    customLogFormat: "{now} {level} {duration} {method} {pathname} {status} {ip}",
   },
 });

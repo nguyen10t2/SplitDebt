@@ -40,6 +40,16 @@ const router = createRouter({
           name: "signup",
           component: () => import("@/features/auth/SignupView.vue"),
         },
+        {
+          path: "forgot-password",
+          name: "forgot-password",
+          component: () => import("@/features/auth/ForgotPasswordView.vue"),
+        },
+        {
+          path: "settings",
+          name: "settings",
+          component: () => import("@/features/users/SettingsView.vue"),
+        },
       ],
     },
   ],
@@ -54,7 +64,7 @@ router.beforeEach(async (to) => {
     await auth.initialize();
   }
 
-  const publicPages = ["login", "signup"];
+  const publicPages = ["login", "signup", "forgot-password"];
   const authRequired = !publicPages.includes(to.name as string);
 
   if (authRequired && !auth.isAuthenticated) {

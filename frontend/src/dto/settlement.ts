@@ -4,7 +4,9 @@ export interface SettlementResponse {
   id: string;
   groupId: string;
   senderId: string;
+  senderName?: string;
   receiverId: string;
+  receiverName?: string;
   amount: number;
   currency: CurrencyCode;
   settledAt: string;

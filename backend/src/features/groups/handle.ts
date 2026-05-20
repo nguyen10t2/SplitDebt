@@ -3,6 +3,7 @@ import { groupService } from "../../configs/common";
 import { GroupRequestDto } from "./dto/request";
 import { ok } from "../../types/error";
 import { auth } from "../../middlewares/authentication";
+import { ratelimit } from "../../middlewares/ratelimit";
 
 export const groupHandle = new Elysia({
   name: "groupHandle",
@@ -10,6 +11,7 @@ export const groupHandle = new Elysia({
   tags: ["groups"],
 })
   .use(auth)
+  .use(ratelimit)
   .decorate("groupService", groupService)
   .get("/", async ({ groupService, user }) => {
     const groups = await groupService.findAllByUser(user.sub);
@@ -23,6 +25,7 @@ export const groupHandle = new Elysia({
     },
     {
       body: GroupRequestDto.CreateGroupModel,
+      rateLimit: { max: 5, duration: 60000 },
     },
   )
   .post(
@@ -33,12 +36,13 @@ export const groupHandle = new Elysia({
     },
     {
       body: GroupRequestDto.JoinGroupModel,
+      rateLimit: { max: 10, duration: 60000 },
     },
   )
   .get(
     "/:id",
-    async ({ params, groupService }) => {
-      const group = await groupService.findById(params.id);
+    async ({ params, groupService, user }) => {
+      const group = await groupService.findById(params.id, user.sub);
       return ok("Group found successfully", group);
     },
     {
@@ -47,8 +51,8 @@ export const groupHandle = new Elysia({
   )
   .get(
     "/:id/summary",
-    async ({ params, groupService }) => {
-      const summary = await groupService.getGroupSummary(params.id);
+    async ({ params, groupService, user }) => {
+      const summary = await groupService.getGroupSummary(params.id, user.sub);
       return ok("Group summary retrieved successfully", summary);
     },
     {
@@ -57,8 +61,8 @@ export const groupHandle = new Elysia({
   )
   .post(
     "/:id/members",
-    async ({ params, body, groupService, status }) => {
-      const member = await groupService.addMember(params.id, body);
+    async ({ params, body, groupService, status, user }) => {
+      const member = await groupService.addMember(params.id, body, user.sub);
       return status(201, ok("Member added successfully", member));
     },
     {
@@ -68,8 +72,8 @@ export const groupHandle = new Elysia({
   )
   .get(
     "/:id/members",
-    async ({ params, groupService }) => {
-      const members = await groupService.getMembers(params.id);
+    async ({ params, groupService, user }) => {
+      const members = await groupService.getMembers(params.id, user.sub);
       return ok("Members retrieved successfully", members);
     },
     {
@@ -78,8 +82,8 @@ export const groupHandle = new Elysia({
   )
   .delete(
     "/:id",
-    async ({ params, groupService }) => {
-      await groupService.deleteGroup(params.id);
+    async ({ params, groupService, user }) => {
+      await groupService.deleteGroup(params.id, user.sub);
       return ok("Group deleted successfully");
     },
     {

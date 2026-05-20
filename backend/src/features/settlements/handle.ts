@@ -3,6 +3,7 @@ import { settlementService } from "../../configs/common";
 import { SettlementRequestDto } from "./dto/request";
 import { ok } from "../../types/error";
 import { auth } from "../../middlewares/authentication";
+import { SharedDto } from "../../types/shared";
 
 export const settlementHandle = new Elysia({
   name: "settlementHandle",
@@ -13,8 +14,8 @@ export const settlementHandle = new Elysia({
   .decorate("settlementService", settlementService)
   .post(
     "/",
-    async ({ body, settlementService, status }) => {
-      const settlement = await settlementService.create(body);
+    async ({ body, settlementService, status, user }) => {
+      const settlement = await settlementService.create(body, user.sub);
       return status(201, ok("Settlement recorded successfully", settlement));
     },
     {
@@ -23,8 +24,8 @@ export const settlementHandle = new Elysia({
   )
   .get(
     "/:id",
-    async ({ params, settlementService }) => {
-      const settlement = await settlementService.findById(params.id);
+    async ({ params, settlementService, user }) => {
+      const settlement = await settlementService.findById(params.id, user.sub);
       return ok("Settlement found successfully", settlement);
     },
     {
@@ -33,18 +34,19 @@ export const settlementHandle = new Elysia({
   )
   .get(
     "/group/:id",
-    async ({ params, settlementService }) => {
-      const settlements = await settlementService.findByGroup(params.id);
-      return ok("Settlements for group retrieved successfully", settlements);
+    async ({ params, settlementService, query, user }) => {
+      const result = await settlementService.findByGroup(params.id, user.sub, query);
+      return ok("Settlements for group retrieved successfully", result);
     },
     {
       params: SettlementRequestDto.ParamId,
+      query: SharedDto.PaginationQuery,
     },
   )
   .delete(
     "/:id",
-    async ({ params, settlementService }) => {
-      await settlementService.cancelSettlement(params.id);
+    async ({ params, settlementService, user }) => {
+      await settlementService.cancelSettlement(params.id, user.sub);
       return ok("Settlement cancelled successfully");
     },
     {

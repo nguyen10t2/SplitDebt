@@ -1,38 +1,43 @@
-import { describe, expect, mock, test, beforeEach } from "bun:test";
+import { describe, expect, mock, test, beforeEach, beforeAll } from "bun:test";
 import { Elysia } from "elysia";
 
 // Mock ioredis before importing ratelimit
-let mockIncrValue = 0;
-mock.module("ioredis", () => {
-  return {
-    default: class RedisMock {
-      incr() {
-        mockIncrValue++;
-        return Promise.resolve(mockIncrValue);
-      }
-      expire() {
-        return Promise.resolve(1);
-      }
-    },
-  };
-});
-
-import { ratelimit } from "../../src/middlewares/ratelimit";
+const mockIncrMap = new Map<string, number>();
+mock.module("ioredis", () => ({
+  default: class RedisMock {
+    incr(key: string) {
+      const val = (mockIncrMap.get(key) || 0) + 1;
+      mockIncrMap.set(key, val);
+      return Promise.resolve(val);
+    }
+    expire() {
+      return Promise.resolve(1);
+    }
+  },
+}));
 
 describe("Rate Limit Middleware", () => {
-  beforeEach(() => {
-    mockIncrValue = 0;
+  let ratelimit: any;
+  let app: Elysia;
+
+  beforeAll(async () => {
+    const mod = await import("../../src/middlewares/ratelimit");
+    ({ ratelimit } = mod);
+
+    app = new Elysia()
+      .use(ratelimit)
+      .get("/test", () => "ok", {
+        rateLimit: {
+          max: 2,
+          duration: 60000,
+        },
+      })
+      .get("/unlimited", () => "ok");
   });
 
-  const app = new Elysia()
-    .use(ratelimit)
-    .get("/test", () => "ok", {
-      rateLimit: {
-        max: 2,
-        duration: 60000,
-      },
-    })
-    .get("/unlimited", () => "ok");
+  beforeEach(() => {
+    mockIncrMap.clear();
+  });
 
   test("should allow requests under the limit", async () => {
     const req1 = new Request("http://localhost/test", {
@@ -65,10 +70,11 @@ describe("Rate Limit Middleware", () => {
 
   test("should NOT rate limit other routes (FIFO fix verification)", async () => {
     // Spam the unlimited route
-    for (let i = 0; i < 5; i++) {
+    const promises = Array.from({ length: 5 }).map(async () => {
       const req = new Request("http://localhost/unlimited");
       const res = await app.handle(req);
       expect(res.status).toBe(200);
-    }
+    });
+    await Promise.all(promises);
   });
 });

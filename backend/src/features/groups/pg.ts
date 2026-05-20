@@ -34,16 +34,10 @@ export class DrizzleGroups implements GroupRepository {
     return result;
   }
 
-  async addMember(
-    data: NewGroupMemberEntity,
-    pool?: DbType,
-  ): Promise<GroupMemberEntity> {
+  async addMember(data: NewGroupMemberEntity, pool?: DbType): Promise<GroupMemberEntity> {
     const query = this.baseQuery(pool);
     try {
-      const [result] = await query
-        .insert(groupMembers)
-        .values(data)
-        .returning();
+      const [result] = await query.insert(groupMembers).values(data).returning();
       return result;
     } catch (error: any) {
       if (error.code === "23505") {
@@ -72,10 +66,7 @@ export class DrizzleGroups implements GroupRepository {
     return results;
   }
 
-  async findByInviteCode(
-    code: string,
-    pool?: DbType,
-  ): Promise<GroupEntity | undefined> {
+  async findByInviteCode(code: string, pool?: DbType): Promise<GroupEntity | undefined> {
     const query = this.baseQuery(pool);
     const [result] = await query
       .select()
@@ -118,9 +109,7 @@ export class DrizzleGroups implements GroupRepository {
         total: sql<number>`SUM(${settlements.amount})`.as("total"),
       })
       .from(settlements)
-      .where(
-        and(eq(settlements.senderId, userId), isNull(settlements.deletedAt)),
-      )
+      .where(and(eq(settlements.senderId, userId), isNull(settlements.deletedAt)))
       .groupBy(settlements.groupId)
       .as("user_sent_sub");
 
@@ -130,9 +119,7 @@ export class DrizzleGroups implements GroupRepository {
         total: sql<number>`SUM(${settlements.amount})`.as("total"),
       })
       .from(settlements)
-      .where(
-        and(eq(settlements.receiverId, userId), isNull(settlements.deletedAt)),
-      )
+      .where(and(eq(settlements.receiverId, userId), isNull(settlements.deletedAt)))
       .groupBy(settlements.groupId)
       .as("user_received_sub");
 
@@ -164,10 +151,7 @@ export class DrizzleGroups implements GroupRepository {
     return results;
   }
 
-  async softDelete(
-    id: string,
-    pool?: DbType,
-  ): Promise<GroupEntity | undefined> {
+  async softDelete(id: string, pool?: DbType): Promise<GroupEntity | undefined> {
     const query = this.baseQuery(pool);
     const [result] = await query
       .update(groups)

@@ -7,6 +7,8 @@ describe("GroupService - High Coverage", () => {
   let mockExpenseRepo: any;
   let mockSettlementRepo: any;
 
+  let mockUserRepo: any;
+
   beforeEach(() => {
     mockGroupRepo = {
       addMember: mock(),
@@ -24,10 +26,14 @@ describe("GroupService - High Coverage", () => {
     mockSettlementRepo = {
       findByGroup: mock(),
     };
+    mockUserRepo = {
+      findById: mock(),
+    };
     groupService = new GroupService(
       mockGroupRepo,
       mockExpenseRepo,
       mockSettlementRepo,
+      mockUserRepo,
     );
   });
 
@@ -69,9 +75,7 @@ describe("GroupService - High Coverage", () => {
 
     test("should throw if code invalid", async () => {
       mockGroupRepo.findByInviteCode.mockResolvedValue(null);
-      expect(groupService.joinByInviteCode("BAD", "u1")).rejects.toThrow(
-        "Mã mời không hợp lệ",
-      );
+      expect(groupService.joinByInviteCode("BAD", "u1")).rejects.toThrow("INVALID_INVITE_CODE");
     });
   });
 
@@ -114,9 +118,7 @@ describe("GroupService - High Coverage", () => {
 
     test("should throw if group not found", async () => {
       mockGroupRepo.findById.mockResolvedValue(null);
-      expect(groupService.getGroupSummary("none")).rejects.toThrow(
-        "Không tìm thấy nhóm",
-      );
+      expect(groupService.getGroupSummary("none")).rejects.toThrow("GROUP_NOT_FOUND");
     });
   });
 
@@ -150,9 +152,7 @@ describe("GroupService - High Coverage", () => {
   describe("deleteGroup", () => {
     test("should throw if not found or already deleted", async () => {
       mockGroupRepo.softDelete.mockResolvedValue(null);
-      expect(groupService.deleteGroup("none")).rejects.toThrow(
-        "Nhóm không tồn tại hoặc đã bị xóa",
-      );
+      expect(groupService.deleteGroup("none")).rejects.toThrow("GROUP_NOT_FOUND");
     });
   });
 });

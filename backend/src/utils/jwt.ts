@@ -21,10 +21,7 @@ namespace JWT {
     type: "refresh";
   };
 
-  const sign = async (
-    payload: AccessPayload | RefreshPayload,
-    expiresIn: string | number,
-  ) => {
+  const sign = async (payload: AccessPayload | RefreshPayload, expiresIn: string | number) => {
     const jwt = new jose.SignJWT(payload)
       .setProtectedHeader({ alg: "HS256" })
       .setIssuer(issuer)

@@ -7,9 +7,10 @@ import { hash, verify } from "../../utils/hash";
 import JWT from "../../utils/jwt";
 import { v7 as randomUUIDv7 } from "uuid";
 import type { CacheStore } from "../../utils/cache";
-import { CACHE_EXPIRATION, REFRESH_TOKEN_EXPIRATION } from "../enum";
+import { CACHE_EXPIRATION, REFRESH_TOKEN_EXPIRATION, OTP_EXPIRATION, Currency } from "../enum";
 import { logger } from "../../utils/log";
 import { sendOTP } from "../../utils/email";
+import { generateOTP } from "../../utils/random";
 
 type UserResponse = UserResponseDto.UserResponse;
 
@@ -22,15 +23,12 @@ export class UserService {
   async requestOtp(email: string): Promise<void> {
     const existingUser = await this.userRepo.findByEmail(email);
     if (existingUser) {
-      throw AppError.BadRequest("Email đã được sử dụng");
+      throw AppError.BadRequest("USER_ALREADY_EXISTS");
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = generateOTP();
     const key = `otp:${email.toLowerCase()}`;
-    await Promise.all([
-      this.cache.set(key, otp, 300), // 5 minutes expiration
-      sendOTP(email, otp),
-    ]);
+    await Promise.all([this.cache.set(key, otp, OTP_EXPIRATION), sendOTP(email, otp)]);
   }
 
   async signUp(data: UserRequestDto.SignUpRequest): Promise<UserResponse> {
@@ -38,7 +36,7 @@ export class UserService {
     const cachedOtp = await this.cache.get<string>(key);
 
     if (!cachedOtp || cachedOtp !== data.otp) {
-      throw AppError.BadRequest("Mã xác thực không chính xác hoặc đã hết hạn");
+      throw AppError.BadRequest("INVALID_OTP");
     }
 
     const [user] = await Promise.all([
@@ -47,7 +45,7 @@ export class UserService {
         fullName: data.fullName,
         passwordHash: await hash(data.password),
         phone: null,
-        preferredCurrency: "VND",
+        preferredCurrency: Currency.VND,
       }),
       this.cache.delete(key),
     ]);
@@ -60,11 +58,8 @@ export class UserService {
   ): Promise<{ accessToken: string; refreshToken: string }> {
     const user = await this.userRepo.findByEmail(data.email);
     if (!user) {
-      logger.warn(
-        { email: data.email },
-        "Failed sign-in attempt: Email not found",
-      );
-      throw AppError.NotFound("Email hoặc mật khẩu không chính xác");
+      logger.warn({ email: data.email }, "Failed sign-in attempt: Email not found");
+      throw AppError.NotFound("INVALID_CREDENTIALS");
     }
     const isPasswordValid = await verify(user.passwordHash, data.password);
     if (!isPasswordValid) {
@@ -72,7 +67,7 @@ export class UserService {
         { email: data.email, userId: user.id },
         "Failed sign-in attempt: Invalid password",
       );
-      throw AppError.Unauthorized("Email hoặc mật khẩu không chính xác");
+      throw AppError.Unauthorized("INVALID_CREDENTIALS");
     }
 
     const jti = randomUUIDv7();
@@ -89,10 +84,31 @@ export class UserService {
     ]);
 
     const key = `refreshToken:${jti}`;
-    await this.cache.set(key, user.id, REFRESH_TOKEN_EXPIRATION);
+    
+    // Manage max sessions per user to prevent cache bloat
+    const sessionKey = `sessions:${user.id}`;
+    const MAX_SESSIONS = 5;
+    
+    const activeSessions = (await this.cache.get<string[]>(sessionKey)) || [];
+    activeSessions.push(jti);
+    
+    if (activeSessions.length > MAX_SESSIONS) {
+      // Remove oldest sessions if limit exceeded
+      const oldestSessions = activeSessions.splice(0, activeSessions.length - MAX_SESSIONS);
+      await Promise.all(
+        oldestSessions.map((oldJti) => this.cache.delete(`refreshToken:${oldJti}`))
+      );
+    }
+
+    await Promise.all([
+      this.cache.set(key, user.id, REFRESH_TOKEN_EXPIRATION),
+      this.cache.set(sessionKey, activeSessions, REFRESH_TOKEN_EXPIRATION)
+    ]);
+    
     logger.info({ email: user.email, userId: user.id }, "User signed in");
     return { accessToken, refreshToken };
   }
+
 
   async signOut(refreshToken?: string): Promise<void> {
     if (!refreshToken) {
@@ -104,16 +120,27 @@ export class UserService {
     }
     const refreshKey = `refreshToken:${payload.jti}`;
     const userKey = `user:${payload.sub}`;
-    await Promise.all([
+    const sessionKey = `sessions:${payload.sub}`;
+
+    const activeSessions = (await this.cache.get<string[]>(sessionKey)) || [];
+    const updatedSessions = activeSessions.filter((jti) => jti !== payload.jti);
+
+    const promises: Promise<void>[] = [
       this.cache.delete(refreshKey),
-      this.cache.delete(userKey),
-    ]);
+      this.cache.delete(userKey)
+    ];
+
+    if (updatedSessions.length === 0) {
+      promises.push(this.cache.delete(sessionKey));
+    } else {
+      promises.push(this.cache.set(sessionKey, updatedSessions, REFRESH_TOKEN_EXPIRATION));
+    }
+
+    await Promise.all(promises);
   }
 
-  async refresh(
-    oldRefreshToken?: string,
-  ): Promise<{ accessToken: string; refreshToken: string }> {
-    const invalid = AppError.Unauthorized("Phiên đăng nhập không hợp lệ");
+  async refresh(oldRefreshToken?: string): Promise<{ accessToken: string; refreshToken: string }> {
+    const invalid = AppError.Unauthorized("INVALID_SESSION");
     if (!oldRefreshToken) {
       throw invalid;
     }
@@ -129,6 +156,13 @@ export class UserService {
     const newJti = randomUUIDv7();
     const newKey = `refreshToken:${newJti}`;
 
+    const sessionKey = `sessions:${payload.sub}`;
+    const activeSessions = (await this.cache.get<string[]>(sessionKey)) || [];
+    
+    // Replace old JTI with new JTI in active sessions
+    const updatedSessions = activeSessions.filter((jti) => jti !== payload.jti);
+    updatedSessions.push(newJti);
+
     const [newAccessToken, newRefreshToken] = await Promise.all([
       JWT.genAccessToken({
         sub: payload.sub,
@@ -142,7 +176,11 @@ export class UserService {
       this.cache.delete(key),
     ]);
 
-    await this.cache.set(newKey, payload.sub, REFRESH_TOKEN_EXPIRATION);
+    await Promise.all([
+      this.cache.set(newKey, payload.sub, REFRESH_TOKEN_EXPIRATION),
+      this.cache.set(sessionKey, updatedSessions, REFRESH_TOKEN_EXPIRATION)
+    ]);
+
     return { accessToken: newAccessToken, refreshToken: newRefreshToken };
   }
 
@@ -154,7 +192,7 @@ export class UserService {
     }
     const user = await this.userRepo.findById(id);
     if (!user) {
-      throw AppError.NotFound("Người dùng không tồn tại");
+      throw AppError.NotFound("USER_NOT_FOUND");
     }
     const response = UserMapper.toResponse(user);
     await this.cache.set(key, response, CACHE_EXPIRATION);
@@ -164,15 +202,12 @@ export class UserService {
   async findByEmail(email: string): Promise<UserResponse> {
     const user = await this.userRepo.findByEmail(email);
     if (!user) {
-      throw AppError.NotFound("Người dùng không tồn tại");
+      throw AppError.NotFound("USER_NOT_FOUND");
     }
     return UserMapper.toResponse(user);
   }
 
-  async update(
-    id: string,
-    data: UserRequestDto.UpdateUserRequest,
-  ): Promise<UserResponse> {
+  async update(id: string, data: UserRequestDto.UpdateUserRequest): Promise<UserResponse> {
     const updatedUser = await this.userRepo.update(id, {
       fullName: data.fullName,
       isActive: data.isActive,
@@ -189,9 +224,78 @@ export class UserService {
   async delete(id: string): Promise<void> {
     const result = await this.userRepo.softDelete(id);
     if (!result) {
-      throw AppError.NotFound("Người dùng không tồn tại hoặc đã bị xóa");
+      throw AppError.NotFound("USER_NOT_FOUND");
     }
     const key = `user:${id}`;
     await this.cache.delete(key);
+  }
+
+  async changePassword(userId: string, data: UserRequestDto.ChangePasswordRequest): Promise<void> {
+    const user = await this.userRepo.findById(userId);
+    if (!user) {
+      throw AppError.NotFound("USER_NOT_FOUND");
+    }
+
+    const isPasswordValid = await verify(user.passwordHash, data.oldPassword);
+    if (!isPasswordValid) {
+      throw AppError.BadRequest("INVALID_OLD_PASSWORD");
+    }
+
+    const passwordHash = await hash(data.newPassword);
+    await this.userRepo.update(userId, { passwordHash });
+
+    // Force re-login on all devices by deleting active refresh tokens and user cache
+    const sessionKey = `sessions:${userId}`;
+    const activeSessions = (await this.cache.get<string[]>(sessionKey)) || [];
+    
+    await Promise.all([
+      this.cache.delete(`user:${userId}`),
+      this.cache.delete(sessionKey),
+      ...activeSessions.map((jti) => this.cache.delete(`refreshToken:${jti}`))
+    ]);
+
+    logger.info({ userId }, "User changed password");
+  }
+
+  async requestForgotPasswordOtp(email: string): Promise<void> {
+    const user = await this.userRepo.findByEmail(email);
+    if (!user) {
+      // Return early but don't throw to prevent email enumeration
+      return;
+    }
+
+    const otp = generateOTP();
+    const key = `forgot_otp:${email.toLowerCase()}`;
+    await Promise.all([this.cache.set(key, otp, OTP_EXPIRATION), sendOTP(email, otp)]);
+  }
+
+  async resetPassword(data: UserRequestDto.ResetPasswordRequest): Promise<void> {
+    const key = `forgot_otp:${data.email.toLowerCase()}`;
+    const cachedOtp = await this.cache.get<string>(key);
+
+    if (!cachedOtp || cachedOtp !== data.otp) {
+      throw AppError.BadRequest("INVALID_OTP");
+    }
+
+    const user = await this.userRepo.findByEmail(data.email);
+    if (!user) {
+      throw AppError.NotFound("USER_NOT_FOUND");
+    }
+
+    const passwordHash = await hash(data.newPassword);
+    
+    // Invalidate all active sessions
+    const sessionKey = `sessions:${user.id}`;
+    const activeSessions = (await this.cache.get<string[]>(sessionKey)) || [];
+
+    await Promise.all([
+      this.userRepo.update(user.id, { passwordHash }),
+      this.cache.delete(key),
+      this.cache.delete(`user:${user.id}`), // Invalidate user cache
+      this.cache.delete(sessionKey),
+      ...activeSessions.map((jti) => this.cache.delete(`refreshToken:${jti}`))
+    ]);
+
+    logger.info({ userId: user.id }, "User reset password");
   }
 }

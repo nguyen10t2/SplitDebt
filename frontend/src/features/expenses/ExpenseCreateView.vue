@@ -3,12 +3,14 @@ import { ref, onMounted, computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ApiClient } from "@/api/client";
 import { useAuthStore } from "@/stores/auth";
+import { useI18n } from "vue-i18n";
 import type { GroupResponse, GroupMemberResponse } from "@/dto/group";
 import type { CreateExpenseRequest } from "@/dto/expense";
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const { t } = useI18n();
 const groupId = route.params.id as string;
 
 const group = ref<GroupResponse | null>(null);
@@ -111,12 +113,10 @@ const fetchData = async () => {
       isSelected: true,
     }));
   } catch (e: unknown) {
-    if (e instanceof Error) {
-      error.value = e.message;
-    } else if (typeof e === "object" && e !== null && "message" in e) {
+    if (typeof e === "object" && e !== null && "message" in e) {
       error.value = String((e as { message: unknown }).message);
     } else {
-      error.value = "Đã có lỗi xảy ra";
+      error.value = t('expense.unknownError');
     }
   } finally {
     loading.value = false;
@@ -184,21 +184,24 @@ const isValid = computed(() => {
 });
 
 const validationMessage = computed(() => {
-  if (form.value.amount <= 0) return "Số tiền phải lớn hơn 0";
-  if (!form.value.description) return "Nhập nội dung chi tiêu";
+  if (form.value.amount <= 0) return t('expense.invalidAmount');
+  if (!form.value.description) return t('expense.invalidDescription');
 
   const selectedCount = shares.value.filter((s) => s.isSelected).length;
-  if (selectedCount === 0) return "Chọn ít nhất một người tham gia";
+  if (selectedCount === 0) return t('expense.selectAtLeastOne');
 
   if (form.value.splitType === "EXACT") {
     const diff = form.value.amount - totalSelectedAmount.value;
     if (Math.abs(diff) > 0.01)
-      return `Tổng tiền (${totalSelectedAmount.value.toLocaleString()}) phải bằng ${form.value.amount.toLocaleString()}`;
+      return t('expense.totalMismatch', {
+        total: totalSelectedAmount.value.toLocaleString(),
+        amount: form.value.amount.toLocaleString()
+      });
   }
 
   if (form.value.splitType === "PERCENTAGE") {
     if (Math.abs(totalPercentage.value - 100) > 0.01)
-      return `Tổng phần trăm (${totalPercentage.value}%) phải là 100%`;
+      return t('expense.percentageMismatch', { total: totalPercentage.value });
   }
 
   return "";
@@ -207,7 +210,7 @@ const validationMessage = computed(() => {
 const handleSubmit = async () => {
   error.value = "";
   if (!isValid.value) {
-    error.value = validationMessage.value || "Vui lòng kiểm tra lại số tiền hoặc cách chia";
+    error.value = validationMessage.value || t('expense.checkSplit');
     return;
   }
 
@@ -231,12 +234,10 @@ const handleSubmit = async () => {
     await ApiClient.post("/expenses", payload);
     router.push(`/groups/${groupId}`);
   } catch (e: unknown) {
-    if (e instanceof Error) {
-      error.value = e.message;
-    } else if (typeof e === "object" && e !== null && "message" in e) {
+    if (typeof e === "object" && e !== null && "message" in e) {
       error.value = String((e as { message: unknown }).message);
     } else {
-      error.value = "Đã có lỗi xảy ra";
+      error.value = t('expense.unknownError');
     }
   }
 };
@@ -246,32 +247,32 @@ const handleSubmit = async () => {
   <div class="container px-4 py-6" v-if="!loading">
     <header class="flex flex-col gap-4 mb-8 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h1 class="text-3xl font-bold text-slate-900">Thêm hóa đơn</h1>
-        <p class="mt-1 text-slate-500 font-medium">Nhóm: {{ group?.name }}</p>
+        <h1 class="text-3xl font-bold text-slate-900 dark:text-slate-100">{{ $t('expense.title') }}</h1>
+        <p class="mt-1 text-slate-500 dark:text-slate-400 font-medium">{{ $t('expense.groupName', { name: group?.name }) }}</p>
       </div>
-      <button class="btn btn-outline px-6" @click="router.back()">Hủy</button>
+      <button class="btn btn-outline px-6" @click="router.back()">{{ $t('expense.cancel') }}</button>
     </header>
 
     <div class="grid grid-cols-1 gap-8 lg:grid-cols-2">
       <!-- Cột trái: Thông tin chính -->
       <div class="card h-fit">
-        <h3 class="text-lg font-bold text-slate-900 mb-6 pb-2 border-b border-slate-100">
-          Chi tiết chi tiêu
+        <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100 mb-6 pb-2 border-b border-slate-100 dark:border-slate-700">
+          {{ $t('expense.details') }}
         </h3>
         <form @submit.prevent="handleSubmit" class="flex flex-col gap-5">
           <div>
-            <label class="form-label">Nội dung chi tiêu</label>
+            <label class="form-label">{{ $t('expense.description') }}</label>
             <input
               v-model="form.description"
               type="text"
-              placeholder="Ăn trưa, Cafe, Grab..."
+              :placeholder="$t('expense.descriptionPlaceholder')"
               required
               class="form-input"
             />
           </div>
 
           <div>
-            <label class="form-label">Số tiền</label>
+            <label class="form-label">{{ $t('expense.amount') }}</label>
             <div class="relative">
               <input
                 v-model.number="form.amount"
@@ -289,22 +290,22 @@ const handleSubmit = async () => {
           </div>
 
           <div>
-            <label class="form-label">Người trả tiền</label>
+            <label class="form-label">{{ $t('expense.payer') }}</label>
             <div
-              class="form-input bg-slate-50 font-bold text-slate-700 flex items-center gap-2 border-slate-200"
+              class="form-input bg-slate-50 dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-300 flex items-center gap-2 border-slate-200 dark:border-slate-700"
             >
               <span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
-              {{ auth.user?.fullName }} (Bạn)
+              {{ auth.user?.fullName }} ({{ $t('expense.you') }})
             </div>
           </div>
 
           <div>
-            <label class="form-label">Ngày chi tiêu</label>
+            <label class="form-label">{{ $t('expense.date') }}</label>
             <input v-model="form.expenseDate" type="datetime-local" class="form-input" />
           </div>
 
           <div>
-            <label class="form-label">Cách chia tiền</label>
+            <label class="form-label">{{ $t('expense.splitType') }}</label>
             <div class="grid grid-cols-3 gap-2">
               <button
                 type="button"
@@ -312,11 +313,11 @@ const handleSubmit = async () => {
                 :class="
                   form.splitType === 'EQUAL'
                     ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                    : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
                 "
                 @click="form.splitType = 'EQUAL'"
               >
-                Chia đều
+                {{ $t('expense.splitEqual') }}
               </button>
               <button
                 type="button"
@@ -324,11 +325,11 @@ const handleSubmit = async () => {
                 :class="
                   form.splitType === 'EXACT'
                     ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                    : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
                 "
                 @click="form.splitType = 'EXACT'"
               >
-                Số tiền
+                {{ $t('expense.splitExact') }}
               </button>
               <button
                 type="button"
@@ -336,24 +337,24 @@ const handleSubmit = async () => {
                 :class="
                   form.splitType === 'PERCENTAGE'
                     ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                    : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
                 "
                 @click="form.splitType = 'PERCENTAGE'"
               >
-                Phần trăm
+                {{ $t('expense.splitPercentage') }}
               </button>
             </div>
           </div>
 
           <div
             v-if="error"
-            class="p-3 text-sm rounded-sm bg-rose-50 text-rose-600 border border-rose-100"
+            class="p-3 text-sm rounded-sm bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 border border-rose-100 dark:border-rose-900/50"
           >
             {{ error }}
           </div>
 
           <button type="submit" class="w-full py-4 btn btn-primary mt-4" :disabled="!isValid">
-            Lưu hóa đơn
+            {{ $t('expense.save') }}
           </button>
         </form>
       </div>
@@ -361,11 +362,11 @@ const handleSubmit = async () => {
       <!-- Cột phải: Phân chia chi tiết -->
       <div class="card h-fit">
         <div class="flex items-center justify-between mb-1">
-          <h3 class="text-lg font-bold text-slate-900">Chia tiền cho ai?</h3>
+          <h3 class="text-lg font-bold text-slate-900 dark:text-slate-100">{{ $t('expense.splitWith') }}</h3>
           <label class="flex items-center gap-2 cursor-pointer group">
             <span
               class="text-xs font-bold text-slate-500 group-hover:text-blue-600 transition-colors"
-              >Tôi cũng tham gia</span
+              >{{ $t('expense.includeMe') }}</span
             >
             <div class="relative inline-flex items-center">
               <input type="checkbox" v-model="includePayer" class="sr-only peer" />
@@ -375,15 +376,15 @@ const handleSubmit = async () => {
             </div>
           </label>
         </div>
-        <p class="text-sm text-slate-500 mb-6 pb-2 border-b border-slate-100">
-          Chọn những người cùng tham gia chi phí này
+        <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 pb-2 border-b border-slate-100 dark:border-slate-700">
+          {{ $t('expense.splitWithDesc') }}
         </p>
 
         <div class="space-y-1">
           <!-- Payer Row -->
           <div
             v-if="includePayer"
-            class="flex items-center justify-between py-3 px-2 rounded-sm bg-blue-50 border border-blue-100 mb-2"
+            class="flex items-center justify-between py-3 px-2 rounded-sm bg-blue-50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/50 mb-2"
           >
             <div class="flex items-center gap-3 flex-1">
               <div
@@ -403,11 +404,11 @@ const handleSubmit = async () => {
                 </svg>
               </div>
               <div class="flex flex-col">
-                <span class="font-bold text-blue-900 leading-none"
-                  >{{ auth.user?.fullName }} (Bạn)</span
+                <span class="font-bold text-blue-900 dark:text-blue-300 leading-none"
+                  >{{ auth.user?.fullName }} ({{ $t('expense.you') }})</span
                 >
                 <span class="text-[10px] text-blue-500 mt-1 uppercase font-black"
-                  >Người trả tiền (Cố định)</span
+                  >{{ $t('expense.fixedPayer') }}</span
                 >
               </div>
             </div>
@@ -442,7 +443,7 @@ const handleSubmit = async () => {
                 {{
                   form.splitType === "PERCENTAGE"
                     ? payerPercentage + "%"
-                    : payerShare.toLocaleString("vi-VN")
+                    : payerShare.toLocaleString($i18n.locale === 'vi' ? 'vi-VN' : 'en-US')
                 }}
               </div>
               <div
@@ -459,7 +460,7 @@ const handleSubmit = async () => {
             v-for="s in filteredShares"
             :key="s.userId"
             class="flex items-center justify-between py-3 px-2 rounded-sm transition-colors"
-            :class="s.isSelected ? 'bg-slate-50' : 'opacity-60'"
+            :class="s.isSelected ? 'bg-slate-50 dark:bg-slate-800/50' : 'opacity-60'"
           >
             <div class="flex items-center gap-3 flex-1">
               <input
@@ -468,11 +469,11 @@ const handleSubmit = async () => {
                 class="w-5 h-5 rounded-sm border-slate-300 text-blue-600 focus:ring-blue-500"
               />
               <div class="flex flex-col">
-                <span class="font-bold text-slate-700 leading-none">{{
+                <span class="font-bold text-slate-700 dark:text-slate-300 leading-none">{{
                   members.find((m) => m.userId === s.userId)?.fullName || s.userId
                 }}</span>
                 <span class="text-[10px] text-slate-400 mt-1 uppercase font-black"
-                  >Thành viên nhóm</span
+                  >{{ $t('expense.groupMember') }}</span
                 >
               </div>
             </div>
@@ -507,19 +508,19 @@ const handleSubmit = async () => {
             </div>
 
             <div class="text-right" v-else>
-              <div class="font-bold text-slate-900">
-                {{ s.shareAmount.toLocaleString("vi-VN") }}
+              <div class="font-bold text-slate-900 dark:text-slate-100">
+                {{ s.shareAmount.toLocaleString($i18n.locale === 'vi' ? 'vi-VN' : 'en-US') }}
               </div>
               <div class="text-[10px] text-slate-400 font-black uppercase">{{ form.currency }}</div>
             </div>
           </div>
         </div>
 
-        <div class="mt-8 pt-6 border-t border-slate-100" v-if="form.splitType !== 'EQUAL'">
+        <div class="mt-8 pt-6 border-t border-slate-100 dark:border-slate-700" v-if="form.splitType !== 'EQUAL'">
           <div class="flex flex-col gap-2 bg-slate-900 text-white p-4 rounded-sm">
             <div class="flex justify-between items-center">
               <span class="font-bold text-sm uppercase tracking-widest opacity-70"
-                >Tổng cộng (Mọi người):</span
+                >{{ $t('expense.totalPeople') }}</span
               >
               <div class="text-right">
                 <div
@@ -531,7 +532,7 @@ const handleSubmit = async () => {
                 >
                   {{
                     form.splitType === "EXACT"
-                      ? totalSelectedAmount.toLocaleString("vi-VN")
+                      ? totalSelectedAmount.toLocaleString($i18n.locale === 'vi' ? 'vi-VN' : 'en-US')
                       : totalPercentage + "%"
                   }}
                 </div>
@@ -547,7 +548,7 @@ const handleSubmit = async () => {
               v-else
               class="text-[10px] font-bold text-emerald-400 uppercase border-t border-white/10 pt-2"
             >
-              ✅ Hợp lệ (Đã khớp con số)
+              ✅ {{ $t('expense.valid') }}
             </div>
           </div>
         </div>
@@ -557,12 +558,8 @@ const handleSubmit = async () => {
 
   <div v-else class="flex flex-col items-center justify-center py-40">
     <div
-      class="w-12 h-12 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"
+      class="w-12 h-12 border-4 border-blue-200 dark:border-slate-700 border-t-blue-600 dark:border-t-blue-500 rounded-full animate-spin"
     ></div>
-    <p class="mt-4 text-slate-500 font-medium">Đang chuẩn bị biểu mẫu...</p>
+    <p class="mt-4 text-slate-500 dark:text-slate-400 font-medium">{{ $t('expense.loading') }}</p>
   </div>
 </template>
-
-<style scoped>
-/* Scoped styles removed */
-</style>

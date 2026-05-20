@@ -1,6 +1,6 @@
 import { t } from "elysia";
 import { enumRecord } from "../../../helpers";
-import { currencyCode } from "../../enum";
+import { currencyCode, Currency } from "../../enum";
 
 export namespace UserRequestDto {
   export const ParamId = t.Object({
@@ -23,13 +23,28 @@ export namespace UserRequestDto {
     password: t.String({ minLength: 6 }),
   });
 
+  export const ChangePasswordModel = t.Object({
+    oldPassword: t.String({ minLength: 6 }),
+    newPassword: t.String({ minLength: 6 }),
+  });
+
+  export const ForgotPasswordOtpModel = t.Object({
+    email: t.String({ format: "email" }),
+  });
+
+  export const ResetPasswordModel = t.Object({
+    email: t.String({ format: "email" }),
+    otp: t.String({ minLength: 6, maxLength: 6 }),
+    newPassword: t.String({ minLength: 6 }),
+  });
+
   export const CreateUserModel = t.Object({
     email: t.String({ format: "email" }),
     fullName: t.String({ minLength: 1 }),
     password: t.String({ minLength: 6 }),
     phone: t.Optional(t.String()),
     preferredCurrency: t.Optional(
-      t.Enum(enumRecord(currencyCode.enumValues), { default: "VND" }),
+      t.Enum(enumRecord(currencyCode.enumValues), { default: Currency.VND }),
     ),
   });
 
@@ -46,4 +61,6 @@ export namespace UserRequestDto {
   export type UpdateUserRequest = typeof UpdateUserModel.static;
   export type SignUpRequest = typeof SignUpModel.static;
   export type SignInRequest = typeof SignInModel.static;
+  export type ChangePasswordRequest = typeof ChangePasswordModel.static;
+  export type ResetPasswordRequest = typeof ResetPasswordModel.static;
 }

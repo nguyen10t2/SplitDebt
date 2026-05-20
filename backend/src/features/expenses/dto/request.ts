@@ -1,6 +1,6 @@
 import { t } from "elysia";
 import { enumRecord } from "../../../helpers";
-import { currencyCode, splitType } from "../../enum";
+import { currencyCode, splitType, SplitType } from "../../enum";
 
 export namespace ExpenseRequestDto {
   export const ParamId = t.Object({
@@ -21,7 +21,7 @@ export namespace ExpenseRequestDto {
     groupId: t.String({ format: "uuid" }),
     payerId: t.String({ format: "uuid" }),
     shares: t.Array(ShareModel),
-    splitType: t.Optional(t.Enum(enumRecord(splitType.enumValues), { default: "EQUAL" })),
+    splitType: t.Optional(t.Enum(enumRecord(splitType.enumValues), { default: SplitType.EQUAL })),
   });
 
   export type CreateExpenseRequest = typeof CreateExpenseModel.static;

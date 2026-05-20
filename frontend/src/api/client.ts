@@ -11,8 +11,10 @@ export class ApiClient {
   }
 
   static async request<T>(path: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
+    const lang = localStorage.getItem("lang") || "vi";
     const headers = {
       "Content-Type": "application/json",
+      "Accept-Language": lang,
       ...(this.accessToken && { Authorization: `Bearer ${this.accessToken}` }),
       ...options.headers,
     } as Record<string, string>;

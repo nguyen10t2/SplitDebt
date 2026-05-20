@@ -2,9 +2,11 @@
 import { ref } from "vue";
 import { useAuthStore } from "@/stores/auth";
 import { useRouter } from "vue-router";
+import { useI18n } from "vue-i18n";
 
 const auth = useAuthStore();
 const router = useRouter();
+const { t } = useI18n();
 
 const step = ref(1); // 1: Details, 2: OTP
 const form = ref({
@@ -24,8 +26,11 @@ const handleRequestOtp = async () => {
     await auth.requestOtp(form.value.email);
     step.value = 2;
   } catch (e: unknown) {
-    const err = e as { message?: string };
-    error.value = err.message || "Không thể gửi mã OTP";
+    if (typeof e === "object" && e !== null && "message" in e) {
+      error.value = String((e as { message: unknown }).message);
+    } else {
+      error.value = t('auth.sendOtpError');
+    }
   } finally {
     loading.value = false;
   }
@@ -38,8 +43,11 @@ const handleSignup = async () => {
     await auth.signup(form.value);
     router.push("/login");
   } catch (e: unknown) {
-    const err = e as { message?: string };
-    error.value = err.message || "Đăng ký thất bại";
+    if (typeof e === "object" && e !== null && "message" in e) {
+      error.value = String((e as { message: unknown }).message);
+    } else {
+      error.value = t('auth.signupError');
+    }
   } finally {
     loading.value = false;
   }
@@ -50,34 +58,34 @@ const handleSignup = async () => {
   <div class="container flex items-center justify-center min-h-[calc(100vh-16rem)] px-4">
     <div class="w-full max-w-md card">
       <template v-if="step === 1">
-        <h1 class="text-2xl font-bold text-slate-900">Tạo tài khoản</h1>
-        <p class="mt-1 text-slate-500">Bắt đầu chia sẻ chi phí cùng đồng nghiệp</p>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t('auth.createAccount') }}</h1>
+        <p class="mt-1 text-slate-500 dark:text-slate-400">{{ $t('auth.createAccountSubtitle') }}</p>
 
         <form @submit.prevent="handleRequestOtp" class="flex flex-col gap-5 mt-8">
           <div>
-            <label class="form-label">Họ và tên</label>
+            <label class="form-label">{{ $t('auth.fullName') }}</label>
             <input
               v-model="form.fullName"
               type="text"
-              placeholder="Nguyễn Văn A"
+              :placeholder="$t('auth.fullNamePlaceholder')"
               required
               class="form-input"
             />
           </div>
 
           <div>
-            <label class="form-label">Email công việc</label>
+            <label class="form-label">{{ $t('auth.email') }}</label>
             <input
               v-model="form.email"
               type="email"
-              placeholder="email@congty.com"
+              :placeholder="$t('auth.emailPlaceholder')"
               required
               class="form-input"
             />
           </div>
 
           <div>
-            <label class="form-label">Mật khẩu</label>
+            <label class="form-label">{{ $t('auth.password') }}</label>
             <input
               v-model="form.password"
               type="password"
@@ -89,30 +97,30 @@ const handleSignup = async () => {
 
           <div
             v-if="error"
-            class="p-3 text-sm rounded-sm bg-red-50 text-red-600 border border-red-100"
+            class="p-3 text-sm rounded-sm bg-red-50 dark:bg-red-950/30 text-red-600 dark:text-red-400 border border-red-100 dark:border-red-900/50"
           >
             {{ error }}
           </div>
 
           <button type="submit" class="w-full py-3 btn btn-primary" :disabled="loading">
-            {{ loading ? "Đang gửi OTP..." : "Tiếp tục" }}
+            {{ loading ? $t('auth.sendOtp') : $t('auth.continue') }}
           </button>
         </form>
       </template>
 
       <template v-else>
-        <h1 class="text-2xl font-bold text-slate-900">Xác thực OTP</h1>
-        <p class="mt-1 text-slate-500">
-          Mã xác thực đã được gửi tới <b>{{ form.email }}</b>
+        <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{{ $t('auth.verifyOtp') }}</h1>
+        <p class="mt-1 text-slate-500 dark:text-slate-400">
+          {{ $t('auth.otpSent', { email: form.email }) }}
         </p>
 
         <form @submit.prevent="handleSignup" class="flex flex-col gap-5 mt-8">
           <div>
-            <label class="form-label">Mã OTP (6 chữ số)</label>
+            <label class="form-label">{{ $t('auth.otpLabel') }}</label>
             <input
               v-model="form.otp"
               type="text"
-              placeholder="123456"
+              :placeholder="$t('auth.otpPlaceholder')"
               pattern="\d{6}"
               maxlength="6"
               required
@@ -128,25 +136,25 @@ const handleSignup = async () => {
           </div>
 
           <button type="submit" class="w-full py-3 btn btn-primary" :disabled="loading">
-            {{ loading ? "Đang xác thực..." : "Hoàn tất đăng ký" }}
+            {{ loading ? $t('auth.verifying') : $t('auth.finishSignup') }}
           </button>
 
           <button
             type="button"
             @click="step = 1"
-            class="text-sm text-slate-500 hover:text-slate-800"
+            class="text-sm text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
             :disabled="loading"
           >
-            Quay lại chỉnh sửa email
+            {{ $t('auth.backToEmail') }}
           </button>
         </form>
       </template>
 
       <div class="mt-8 text-center">
-        <p class="text-sm text-slate-600">
-          Đã có tài khoản?
-          <router-link to="/login" class="font-semibold text-blue-600 hover:underline"
-            >Đăng nhập</router-link
+        <p class="text-sm text-slate-600 dark:text-slate-400">
+          {{ $t('auth.alreadyHaveAccount') }}
+          <router-link to="/login" class="font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+            >{{ $t('auth.login') }}</router-link
           >
         </p>
       </div>

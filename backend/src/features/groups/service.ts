@@ -4,14 +4,14 @@ import { GroupMapper } from "./dto/map";
 import type { GroupRepository } from "./repository";
 import type { ExpenseRepository } from "../expenses/repository";
 import type { SettlementRepository } from "../settlements/repository";
-import {
-  DebtEngine,
-  type SettlementSuggestion,
-  type UserBalance,
-} from "../../core/debt-engine";
+import type { UserRepository } from "../users/repository";
+import { DebtEngine, type SettlementSuggestion, type UserBalance } from "../../core/debt-engine";
 import AppError from "../../types/error";
 import { db } from "../../configs/db";
 import { logger } from "../../utils/log";
+import { generateInviteCode } from "../../utils/random";
+import { Currency, GroupRole, CACHE_EXPIRATION } from "../enum";
+import type { CacheStore } from "../../utils/cache";
 
 type GroupResponse = GroupResponseDto.GroupResponse;
 type GroupMemberResponse = GroupResponseDto.GroupMemberResponse;
@@ -25,10 +25,13 @@ export interface GroupSummary extends GroupResponse {
 }
 
 export class GroupService {
+  // eslint-disable-next-line max-params
   constructor(
     private readonly groupRepo: GroupRepository,
     private readonly expenseRepo: ExpenseRepository,
     private readonly settlementRepo: SettlementRepository,
+    private readonly userRepo: UserRepository,
+    private readonly cache: CacheStore,
   ) {}
 
   async create(
@@ -36,15 +39,12 @@ export class GroupService {
     creatorId: string,
   ): Promise<GroupResponse> {
     // Generate a simple 8-10 char invite code
-    const inviteCode = Math.random()
-      .toString(36)
-      .substring(2, 10)
-      .toUpperCase();
+    const inviteCode = generateInviteCode();
 
     return await db.transaction(async (tx) => {
       const group = await this.groupRepo.create(
         {
-          defaultCurrency: data.defaultCurrency ?? "VND",
+          defaultCurrency: data.defaultCurrency ?? Currency.VND,
           description: data.description ?? null,
           inviteCode,
           name: data.name,
@@ -56,16 +56,13 @@ export class GroupService {
       await this.groupRepo.addMember(
         {
           groupId: group.id,
-          role: "ADMIN",
+          role: GroupRole.ADMIN,
           userId: creatorId,
         },
         tx,
       );
 
-      logger.info(
-        { groupId: group.id, name: group.name, creatorId },
-        "Group created",
-      );
+      logger.info({ groupId: group.id, name: group.name, creatorId }, "Group created");
       return GroupMapper.toResponse(group);
     });
   }
@@ -74,19 +71,18 @@ export class GroupService {
     const group = await this.groupRepo.findByInviteCode(code);
     if (!group) {
       logger.warn({ code, userId }, "Invalid invite code attempt");
-      throw AppError.NotFound("Mã mời không hợp lệ hoặc nhóm đã bị xóa");
+      throw AppError.NotFound("INVALID_INVITE_CODE");
     }
 
     try {
       await this.groupRepo.addMember({
         groupId: group.id,
-        role: "MEMBER",
+        role: GroupRole.MEMBER,
         userId,
       });
-      logger.info(
-        { groupId: group.id, userId, code },
-        "User joined group via invite code",
-      );
+      logger.info({ groupId: group.id, userId, code }, "User joined group via invite code");
+      // Invalidate group summary cache since a new member joined
+      await this.cache.delete(`group_summary:${group.id}`);
     } catch (error: any) {
       if (error.status !== 409) {
         // Nếu không phải lỗi đã tham gia thì ném tiếp
@@ -106,10 +102,14 @@ export class GroupService {
     });
   }
 
-  async findById(id: string): Promise<GroupResponse> {
+  async findById(id: string, currentUserId?: string): Promise<GroupResponse> {
+    if (currentUserId) {
+      await this.ensureMembership(id, currentUserId);
+    }
+
     const group = await this.groupRepo.findById(id);
     if (!group) {
-      throw AppError.NotFound("Không tìm thấy nhóm");
+      throw AppError.NotFound("GROUP_NOT_FOUND");
     }
     return GroupMapper.toResponse(group);
   }
@@ -117,14 +117,21 @@ export class GroupService {
   /**
    * Lấy tổng kết nợ nần và gợi ý thanh toán cho toàn bộ nhóm
    */
-  async getGroupSummary(groupId: string): Promise<GroupSummary> {
-    const [group, members, expensesWithSharesRaw, settlements] =
-      await Promise.all([
-        this.findById(groupId),
-        this.groupRepo.findMembers(groupId),
-        this.expenseRepo.findByGroupWithShares(groupId),
-        this.settlementRepo.findByGroup(groupId),
-      ]);
+  async getGroupSummary(groupId: string, currentUserId: string): Promise<GroupSummary> {
+    await this.ensureMembership(groupId, currentUserId);
+
+    const cacheKey = `group_summary:${groupId}`;
+    const cachedSummary = await this.cache.get<GroupSummary>(cacheKey);
+    if (cachedSummary) {
+      return cachedSummary;
+    }
+
+    const [group, members, expensesWithSharesRaw, settlements] = await Promise.all([
+      this.findById(groupId),
+      this.groupRepo.findMembers(groupId),
+      this.expenseRepo.findByGroupWithShares(groupId),
+      this.settlementRepo.findByGroup(groupId),
+    ]);
 
     const userIds = members.map((m) => m.userId);
     const userNameMap = new Map(members.map((m) => [m.userId, m.fullName]));
@@ -153,7 +160,7 @@ export class GroupService {
     // 3. Simplify debts for suggestions
     const suggestions = DebtEngine.simplifyDebts(balances);
 
-    return {
+    const summary: GroupSummary = {
       ...group,
       balances: balances.map((b) => ({
         ...b,
@@ -165,32 +172,66 @@ export class GroupService {
         toUserName: userNameMap.get(s.toUserId) || "Unknown",
       })),
     };
+
+    // Cache the result for 5 minutes
+    await this.cache.set(cacheKey, summary, CACHE_EXPIRATION);
+    return summary;
   }
 
   async addMember(
     groupId: string,
     data: GroupRequestDto.AddMemberRequest,
+    currentUserId: string,
   ): Promise<GroupMemberResponse> {
     await this.findById(groupId); // Kiểm tra nhóm tồn tại
+    await this.ensureAdmin(groupId, currentUserId);
 
     const member = await this.groupRepo.addMember({
       groupId,
-      role: data.role ?? "MEMBER",
+      role: data.role ?? GroupRole.MEMBER,
       userId: data.userId,
     });
 
-    return GroupMapper.toMemberResponse({ ...member, fullName: "New Member" }); // Note: Simplified, real fix would fetch user name
+    const user = await this.userRepo.findById(data.userId);
+
+    // Invalidate group summary cache
+    await this.cache.delete(`group_summary:${groupId}`);
+
+    return GroupMapper.toMemberResponse({
+      ...member,
+      fullName: user?.fullName || "Unknown Member",
+    });
   }
 
-  async getMembers(groupId: string): Promise<GroupMemberResponse[]> {
+  async getMembers(groupId: string, currentUserId: string): Promise<GroupMemberResponse[]> {
+    await this.ensureMembership(groupId, currentUserId);
     const members = await this.groupRepo.findMembers(groupId);
     return members.map((m) => GroupMapper.toMemberResponse(m));
   }
 
-  async deleteGroup(id: string): Promise<void> {
+  async deleteGroup(id: string, currentUserId: string): Promise<void> {
+    await this.ensureAdmin(id, currentUserId);
     const result = await this.groupRepo.softDelete(id);
     if (!result) {
-      throw AppError.NotFound("Nhóm không tồn tại hoặc đã bị xóa");
+      throw AppError.NotFound("GROUP_NOT_FOUND");
+    }
+    // Invalidate group summary cache
+    await this.cache.delete(`group_summary:${id}`);
+  }
+
+  private async ensureMembership(groupId: string, userId: string): Promise<void> {
+    const members = await this.groupRepo.findMembers(groupId);
+    const isMember = members.some((m) => m.userId === userId);
+    if (!isMember) {
+      throw AppError.Forbidden("You are not a member of this group");
+    }
+  }
+
+  private async ensureAdmin(groupId: string, userId: string): Promise<void> {
+    const members = await this.groupRepo.findMembers(groupId);
+    const member = members.find((m) => m.userId === userId);
+    if (!member || member.role !== GroupRole.ADMIN) {
+      throw AppError.Forbidden("Only group admins can perform this action");
     }
   }
 }
