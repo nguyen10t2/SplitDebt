@@ -10,7 +10,7 @@
     "login": "Đăng nhập",
     "register": "Đăng ký",
     "email": "Email",
-    "emailPlaceholder": "email@congty.com",
+    "emailPlaceholder": "email{'@'}congty.com",
     "password": "Mật khẩu",
     "fullName": "Họ và tên",
     "fullNamePlaceholder": "Nguyễn Văn A",

@@ -25,9 +25,13 @@ export const groupService = new GroupService(
   expenseRepository,
   settlementRepository,
   userRepository,
-  cache
+  cache,
 );
 
 export const expenseService = new ExpenseService(expenseRepository, groupRepository, cache);
 
-export const settlementService = new SettlementService(settlementRepository, groupRepository, cache);
+export const settlementService = new SettlementService(
+  settlementRepository,
+  groupRepository,
+  cache,
+);

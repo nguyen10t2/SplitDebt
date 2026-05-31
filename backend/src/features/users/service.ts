@@ -18,7 +18,7 @@ export class UserService {
   constructor(
     private readonly userRepo: UserRepository,
     private readonly cache: CacheStore,
-  ) {}
+  ) { }
 
   async requestOtp(email: string): Promise<void> {
     const existingUser = await this.userRepo.findByEmail(email);
@@ -53,7 +53,9 @@ export class UserService {
     return UserMapper.toResponse(user);
   }
 
-  private async createSession(userId: string): Promise<{ accessToken: string; refreshToken: string }> {
+  private async createSession(
+    userId: string,
+  ): Promise<{ accessToken: string; refreshToken: string }> {
     const jti = randomUUIDv7();
     const [accessToken, refreshToken] = await Promise.all([
       JWT.genAccessToken({
@@ -68,27 +70,27 @@ export class UserService {
     ]);
 
     const key = `refreshToken:${jti}`;
-    
+
     // Manage max sessions per user to prevent cache bloat
     const sessionKey = `sessions:${userId}`;
     const MAX_SESSIONS = 5;
-    
+
     const activeSessions = (await this.cache.get<string[]>(sessionKey)) || [];
     activeSessions.push(jti);
-    
+
     if (activeSessions.length > MAX_SESSIONS) {
       // Remove oldest sessions if limit exceeded
       const oldestSessions = activeSessions.splice(0, activeSessions.length - MAX_SESSIONS);
       await Promise.all(
-        oldestSessions.map((oldJti) => this.cache.delete(`refreshToken:${oldJti}`))
+        oldestSessions.map((oldJti) => this.cache.delete(`refreshToken:${oldJti}`)),
       );
     }
 
     await Promise.all([
       this.cache.set(key, userId, REFRESH_TOKEN_EXPIRATION),
-      this.cache.set(sessionKey, activeSessions, REFRESH_TOKEN_EXPIRATION)
+      this.cache.set(sessionKey, activeSessions, REFRESH_TOKEN_EXPIRATION),
     ]);
-    
+
     return { accessToken, refreshToken };
   }
 
@@ -100,12 +102,12 @@ export class UserService {
       logger.warn({ email: data.email }, "Failed sign-in attempt: Email not found");
       throw AppError.NotFound("INVALID_CREDENTIALS");
     }
-    
+
     // If user registered with Google only, they might not have a password
     if (!user.passwordHash) {
       throw AppError.Unauthorized("PLEASE_USE_GOOGLE_LOGIN");
     }
-    
+
     const isPasswordValid = await verify(user.passwordHash, data.password);
     if (!isPasswordValid) {
       logger.warn(
@@ -124,19 +126,19 @@ export class UserService {
     googleId: string,
     email: string,
     fullName: string,
-    avatarUrl?: string
+    avatarUrl?: string,
   ): Promise<{ accessToken: string; refreshToken: string }> {
     let user = await this.userRepo.findByGoogleId(googleId);
 
     if (!user) {
       // Try finding by email to link accounts
       user = await this.userRepo.findByEmail(email);
-      
+
       if (user) {
         // Link google account to existing email
-        user = await this.userRepo.update(user.id, { 
-          googleId, 
-          avatarUrl: user.avatarUrl || avatarUrl 
+        user = await this.userRepo.update(user.id, {
+          googleId,
+          avatarUrl: user.avatarUrl || avatarUrl,
         });
         logger.info({ userId: user.id, email }, "Linked Google account to existing user");
       } else {
@@ -156,7 +158,7 @@ export class UserService {
     } else {
       // Update avatar if it changed (optional, but good practice)
       if (avatarUrl && user.avatarUrl !== avatarUrl) {
-         await this.userRepo.update(user.id, { avatarUrl });
+        await this.userRepo.update(user.id, { avatarUrl });
       }
     }
 
@@ -164,7 +166,6 @@ export class UserService {
     logger.info({ email: user.email, userId: user.id }, "User signed in with Google");
     return tokens;
   }
-
 
   async signOut(refreshToken?: string): Promise<void> {
     if (!refreshToken) {
@@ -181,10 +182,7 @@ export class UserService {
     const activeSessions = (await this.cache.get<string[]>(sessionKey)) || [];
     const updatedSessions = activeSessions.filter((jti) => jti !== payload.jti);
 
-    const promises: Promise<void>[] = [
-      this.cache.delete(refreshKey),
-      this.cache.delete(userKey)
-    ];
+    const promises: Promise<void>[] = [this.cache.delete(refreshKey), this.cache.delete(userKey)];
 
     if (updatedSessions.length === 0) {
       promises.push(this.cache.delete(sessionKey));
@@ -214,7 +212,7 @@ export class UserService {
 
     const sessionKey = `sessions:${payload.sub}`;
     const activeSessions = (await this.cache.get<string[]>(sessionKey)) || [];
-    
+
     // Replace old JTI with new JTI in active sessions
     const updatedSessions = activeSessions.filter((jti) => jti !== payload.jti);
     updatedSessions.push(newJti);
@@ -234,7 +232,7 @@ export class UserService {
 
     await Promise.all([
       this.cache.set(newKey, payload.sub, REFRESH_TOKEN_EXPIRATION),
-      this.cache.set(sessionKey, updatedSessions, REFRESH_TOKEN_EXPIRATION)
+      this.cache.set(sessionKey, updatedSessions, REFRESH_TOKEN_EXPIRATION),
     ]);
 
     return { accessToken: newAccessToken, refreshToken: newRefreshToken };
@@ -288,7 +286,7 @@ export class UserService {
 
   async changePassword(userId: string, data: UserRequestDto.ChangePasswordRequest): Promise<void> {
     const user = await this.userRepo.findById(userId);
-    if (!user) {
+    if (!user || !user.passwordHash) {
       throw AppError.NotFound("USER_NOT_FOUND");
     }
 
@@ -303,11 +301,11 @@ export class UserService {
     // Force re-login on all devices by deleting active refresh tokens and user cache
     const sessionKey = `sessions:${userId}`;
     const activeSessions = (await this.cache.get<string[]>(sessionKey)) || [];
-    
+
     await Promise.all([
       this.cache.delete(`user:${userId}`),
       this.cache.delete(sessionKey),
-      ...activeSessions.map((jti) => this.cache.delete(`refreshToken:${jti}`))
+      ...activeSessions.map((jti) => this.cache.delete(`refreshToken:${jti}`)),
     ]);
 
     logger.info({ userId }, "User changed password");
@@ -339,7 +337,7 @@ export class UserService {
     }
 
     const passwordHash = await hash(data.newPassword);
-    
+
     // Invalidate all active sessions
     const sessionKey = `sessions:${user.id}`;
     const activeSessions = (await this.cache.get<string[]>(sessionKey)) || [];
@@ -349,7 +347,7 @@ export class UserService {
       this.cache.delete(key),
       this.cache.delete(`user:${user.id}`), // Invalidate user cache
       this.cache.delete(sessionKey),
-      ...activeSessions.map((jti) => this.cache.delete(`refreshToken:${jti}`))
+      ...activeSessions.map((jti) => this.cache.delete(`refreshToken:${jti}`)),
     ]);
 
     logger.info({ userId: user.id }, "User reset password");

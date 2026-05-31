@@ -8,5 +8,4 @@ export const generateOTP = (): string => randomInt(100000, 1000000).toString();
 /**
  * Generates a cryptographically secure 8-character invite code.
  */
-export const generateInviteCode = (): string =>
-  randomBytes(4).toString("hex").toUpperCase();
+export const generateInviteCode = (): string => randomBytes(4).toString("hex").toUpperCase();

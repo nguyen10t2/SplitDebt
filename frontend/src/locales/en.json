@@ -10,7 +10,7 @@
     "login": "Login",
     "register": "Register",
     "email": "Email",
-    "emailPlaceholder": "email@company.com",
+    "emailPlaceholder": "email{'@'}company.com",
     "password": "Password",
     "fullName": "Full Name",
     "fullNamePlaceholder": "John Doe",

@@ -39,7 +39,7 @@ describe("GroupService - High Coverage", () => {
       mockExpenseRepo,
       mockSettlementRepo,
       mockUserRepo,
-      mockCache
+      mockCache,
     );
   });
 

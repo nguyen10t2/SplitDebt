@@ -147,10 +147,10 @@ export class ExpenseService {
     }
 
     await this.expenseRepo.softDelete(id);
-    
+
     // Invalidate group summary cache
     await this.cache.delete(`group_summary:${expense.groupId}`);
-    
+
     logger.info({ expenseId: id, deletedBy: currentUserId }, "Expense deleted");
   }
 

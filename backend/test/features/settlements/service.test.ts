@@ -116,10 +116,10 @@ describe("SettlementService - High Coverage", () => {
         id: "s1",
         groupId: "g1",
         senderId: "u1",
-        receiverId: "u2"
+        receiverId: "u2",
       });
       mockSettlementRepo.softDelete.mockResolvedValue({ id: "s1" });
-      
+
       await settlementService.cancelSettlement("s1", "u1");
       expect(mockSettlementRepo.softDelete).toHaveBeenCalledWith("s1");
       expect(mockCache.delete).toHaveBeenCalled();
@@ -127,7 +127,9 @@ describe("SettlementService - High Coverage", () => {
 
     test("should throw 404 if not found", async () => {
       mockSettlementRepo.findById.mockResolvedValue(null);
-      expect(settlementService.cancelSettlement("none", "u1")).rejects.toThrow("SETTLEMENT_NOT_FOUND");
+      expect(settlementService.cancelSettlement("none", "u1")).rejects.toThrow(
+        "SETTLEMENT_NOT_FOUND",
+      );
     });
   });
 });

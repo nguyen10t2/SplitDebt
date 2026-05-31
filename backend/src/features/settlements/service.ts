@@ -121,10 +121,10 @@ export class SettlementService {
     }
 
     await this.settlementRepo.softDelete(id);
-    
+
     // Invalidate group summary cache
     await this.cache.delete(`group_summary:${settlement.groupId}`);
-    
+
     logger.info({ settlementId: id, deletedBy: currentUserId }, "Settlement cancelled");
   }
 

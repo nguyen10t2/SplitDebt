@@ -11,15 +11,15 @@ export const ratelimit = new Elysia({ name: "ratelimit" })
       return {
         async beforeHandle({ request, status, server }) {
           let ip = request.headers.get("x-forwarded-for");
-          
+
           if (!ip && server) {
-             const serverIp = server.requestIP(request);
-             if (serverIp) {
-                 ip = serverIp.address;
-             }
+            const serverIp = server.requestIP(request);
+            if (serverIp) {
+              ip = serverIp.address;
+            }
           }
-          
-          ip = ip || "127.0.0.1";
+
+          ip ||= "127.0.0.1";
 
           const url = new URL(request.url).pathname;
           const key = `ratelimit:${url}:${ip}`;
